@@ -5,7 +5,12 @@ from typing import Any
 
 import httpx
 
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-2.0-flash-lite",
+    "gemini-1.5-flash",
+]
 
 
 def has_ai_key() -> bool:
@@ -93,16 +98,31 @@ async def analyze_finances(
         f"{task}"
     )
 
+    data: dict[str, Any] | None = None
+    last_err = "Невідома помилка Gemini API"
     async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(
-            f"{GEMINI_URL}?key={api_key}",
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
-            },
-        )
-        resp.raise_for_status()
-        data = resp.json()
+        for model in GEMINI_MODELS:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            resp = await client.post(
+                f"{url}?key={api_key}",
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
+                },
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                break
+            try:
+                err_msg = resp.json().get("error", {}).get("message", resp.text)
+            except Exception:
+                err_msg = f"HTTP {resp.status_code}"
+            last_err = f"Gemini ({model}): {resp.status_code} — {err_msg}"
+            if resp.status_code != 404:
+                break
+
+    if data is None:
+        raise RuntimeError(last_err)
 
     candidates = data.get("candidates", [])
     if not candidates:

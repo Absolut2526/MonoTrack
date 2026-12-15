@@ -76,7 +76,8 @@ async function loadDashboard(force = false) {
     }
 
     document.getElementById("owner-name").textContent = data.owner || "Monobank";
-    const mainAcc = (data.accounts || [])[0];
+    const accs = data.accounts || [];
+    const mainAcc = accs.find((a) => (a.type || "").toLowerCase() === "black") || accs[0];
     if (mainAcc) {
       document.getElementById("balance-val").textContent = fmtUah(mainAcc.balanceUah);
       const own = mainAcc.balanceUah - mainAcc.creditLimitUah;
