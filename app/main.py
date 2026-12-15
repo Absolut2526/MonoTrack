@@ -90,7 +90,7 @@ async def get_dashboard(
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-        budget_plan = compute_budget_plan(own_funds_uah)
+        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items)
 
         accounts = [
             {
@@ -161,7 +161,8 @@ async def update_budget(
     payload: dict[str, Any] = await request.json()
     saved = save_budget_settings(
         allowance_weekday=str(payload.get("allowanceWeekday", "mon")),
-        reserve_uah=float(payload.get("reserveUah", 0)),
+        weekly_allowance_uah=float(payload.get("weeklyAllowanceUah", 1500)),
+        target_save_uah=float(payload.get("targetSaveUah", 300)),
     )
     return JSONResponse({"ok": True, "budget": saved})
 
@@ -190,7 +191,7 @@ async def ai_analyze(
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-        budget_plan = compute_budget_plan(own_funds_uah)
+        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items)
 
         advice = await analyze_finances(summary, budget_plan, own_funds_uah, days, question)
         return JSONResponse({"ok": True, "advice": advice})

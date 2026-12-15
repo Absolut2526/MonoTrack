@@ -127,6 +127,14 @@
       <div id="budget-editor" class="limits-editor hidden">
         <div class="limits-grid">
           <div class="limit-field">
+            <label>Дають на тиждень (₴)</label>
+            <input id="budget-weekly-input" type="number" min="0" step="50" value="1500" />
+          </div>
+          <div class="limit-field">
+            <label>Залишити в кінці (₴)</label>
+            <input id="budget-save-input" type="number" min="0" step="50" value="300" />
+          </div>
+          <div class="limit-field">
             <label>День поповнення</label>
             <select id="budget-weekday-select" class="select-field">
               <option value="mon">Понеділок</option>
@@ -137,10 +145,6 @@
               <option value="sat">Субота</option>
               <option value="sun">Неділя</option>
             </select>
-          </div>
-          <div class="limit-field">
-            <label>Резерв / відкласти (₴)</label>
-            <input id="budget-reserve-input" type="number" min="0" step="50" value="0" />
           </div>
         </div>
         <div class="limits-actions">

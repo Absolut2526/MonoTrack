@@ -109,10 +109,11 @@ async function loadDashboard(force = false) {
     if (data.budgetPlan) {
       const bp = data.budgetPlan;
       document.getElementById("budget-daily-val").textContent = `${fmtUah(bp.dailySafeUah)} / день`;
-      document.getElementById("budget-days-val").textContent = `До ${bp.allowanceLabel} (${bp.nextPaydayDate}): ${bp.daysLeft} дн.`;
-      document.getElementById("budget-avail-val").textContent = `Вільно: ${fmtUah(bp.availableUah)} (резерв: ${fmtUah(bp.reserveUah)})`;
+      document.getElementById("budget-days-val").textContent = `До ${bp.allowanceLabel} (${bp.nextResetDate}): ${bp.daysLeft} дн. · витрачено ${fmtUah(bp.spentThisWeekUah)}`;
+      document.getElementById("budget-avail-val").textContent = `Вільно: ${fmtUah(bp.availableUah)} (ціль залишку: ${fmtUah(bp.targetSaveUah)})`;
       document.getElementById("budget-weekday-select").value = bp.allowanceWeekday || "mon";
-      document.getElementById("budget-reserve-input").value = bp.reserveUah;
+      document.getElementById("budget-weekly-input").value = bp.weeklyAllowanceUah;
+      document.getElementById("budget-save-input").value = bp.targetSaveUah;
     }
 
     // Subscriptions
@@ -261,7 +262,8 @@ document.getElementById("toggle-budget-btn").addEventListener("click", () => {
 
 document.getElementById("save-budget-btn").addEventListener("click", async () => {
   const allowanceWeekday = document.getElementById("budget-weekday-select").value || "mon";
-  const reserveUah = Number(document.getElementById("budget-reserve-input").value || 0);
+  const weeklyAllowanceUah = Number(document.getElementById("budget-weekly-input").value || 0);
+  const targetSaveUah = Number(document.getElementById("budget-save-input").value || 0);
   try {
     const res = await fetch("/api/budget", {
       method: "POST",
@@ -269,7 +271,7 @@ document.getElementById("save-budget-btn").addEventListener("click", async () =>
         "Content-Type": "application/json",
         "X-Dashboard-Key": getKey(),
       },
-      body: JSON.stringify({ allowanceWeekday, reserveUah }),
+      body: JSON.stringify({ allowanceWeekday, weeklyAllowanceUah, targetSaveUah }),
     });
     if (!res.ok) {
       showBanner("Не вдалося зберегти бюджет");

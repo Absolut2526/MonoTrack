@@ -32,7 +32,8 @@ DEFAULT_LIMITS: dict[str, float] = {
 
 DEFAULT_BUDGET: dict[str, Any] = {
     "allowanceWeekday": "mon",
-    "reserveUah": 0.0,
+    "weeklyAllowanceUah": 1500.0,
+    "targetSaveUah": 300.0,
 }
 
 
@@ -73,11 +74,16 @@ def load_budget_settings() -> dict[str, Any]:
     wd = str(b.get("allowanceWeekday", DEFAULT_BUDGET["allowanceWeekday"])).lower()
     if wd not in WEEKDAY_KEYS:
         wd = DEFAULT_BUDGET["allowanceWeekday"]
-    reserve = max(0.0, float(b.get("reserveUah", DEFAULT_BUDGET["reserveUah"])))
-    return {"allowanceWeekday": wd, "reserveUah": reserve}
+    weekly = max(0.0, float(b.get("weeklyAllowanceUah", DEFAULT_BUDGET["weeklyAllowanceUah"])))
+    save_target = max(0.0, float(b.get("targetSaveUah", b.get("reserveUah", DEFAULT_BUDGET["targetSaveUah"]))))
+    return {"allowanceWeekday": wd, "weeklyAllowanceUah": weekly, "targetSaveUah": save_target}
 
 
-def save_budget_settings(allowance_weekday: str, reserve_uah: float) -> dict[str, Any]:
+def save_budget_settings(
+    allowance_weekday: str,
+    weekly_allowance_uah: float,
+    target_save_uah: float,
+) -> dict[str, Any]:
     raw = _read_raw_store()
     if "limits" not in raw:
         raw["limits"] = load_limits()
@@ -86,7 +92,8 @@ def save_budget_settings(allowance_weekday: str, reserve_uah: float) -> dict[str
         wd = "mon"
     cleaned = {
         "allowanceWeekday": wd,
-        "reserveUah": max(0.0, float(reserve_uah)),
+        "weeklyAllowanceUah": max(0.0, float(weekly_allowance_uah)),
+        "targetSaveUah": max(0.0, float(target_save_uah)),
     }
     raw["budget"] = cleaned
     _write_raw_store(raw)

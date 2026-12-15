@@ -18,7 +18,7 @@ from app.analytics import (
     start_of_day_ts,
     summarize_transactions,
 )
-from app.limits import WEEKDAY_LABELS, get_limit_for_dt
+from app.limits import WEEKDAY_LABELS, get_limit_for_dt, save_budget_settings
 from app.mcc import get_category
 from app.monobank import mono_client
 
@@ -171,6 +171,37 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             )
         return
 
+    if cmd == "/setbudget":
+        parts = text.split()
+        if len(parts) < 3:
+            await send_telegram_message(
+                chat_id,
+                "Налаштування тижневого бюджету:\n"
+                "<code>/setbudget [на_тиждень] [залишити] [день]</code>\n\n"
+                "Приклад: <code>/setbudget 1500 300 пн</code>",
+                reply_markup=kb,
+            )
+            return
+        try:
+            weekly_val = float(parts[1])
+            save_val = float(parts[2])
+            wd_map = {"пн": "mon", "вт": "tue", "ср": "wed", "чт": "thu", "пт": "fri", "сб": "sat", "нд": "sun"}
+            wd_raw = parts[3].lower() if len(parts) >= 4 else "mon"
+            wd_key = wd_map.get(wd_raw, wd_raw)
+            saved = save_budget_settings(wd_key, weekly_val, save_val)
+            await send_telegram_message(
+                chat_id,
+                f"✅ Збережено!\n"
+                f"На тиждень: <b>{saved['weeklyAllowanceUah']:.0f} ₴</b>\n"
+                f"Залишити в кінці: <b>{saved['targetSaveUah']:.0f} ₴</b>\n"
+                f"День поповнення: <b>{WEEKDAY_LABELS.get(saved['allowanceWeekday'], 'Пн')}</b>\n\n"
+                "Натисни <b>💰 Бюджет</b>, щоб побачити розрахунок.",
+                reply_markup=kb,
+            )
+        except Exception:
+            await send_telegram_message(chat_id, "⚠️ Приклад: <code>/setbudget 1500 300 пн</code>", reply_markup=kb)
+        return
+
     if cmd == "/card":
         parts = text.split(maxsplit=1)
         if len(parts) < 2:
@@ -218,15 +249,26 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             return
 
         if cmd == "/budget":
-            own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-            plan = compute_budget_plan(own_uah)
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(7))
+            clean_items = filter_clean_transactions(raw_items, clean_only=True)
+            own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
+            plan = compute_budget_plan(own_uah, clean_items=clean_items)
+            status_line = (
+                f"✅ У кінці тижня залишиться ~<b>{plan['projectedEndSaveUah']:.0f} ₴</b>"
+                if plan["onTrack"]
+                else f"⚠️ Перевищення! До кінця тижня лишиться ~<b>{plan['projectedEndSaveUah']:.0f} ₴</b> (ціль {plan['targetSaveUah']:.0f} ₴)"
+            )
             await send_telegram_message(
                 chat_id,
-                f"💰 <b>Вільний бюджет до {plan['allowanceLabel']} ({plan['nextPaydayDate']})</b>\n\n"
-                f"💳 Власні кошти: <b>{own_uah:,.2f} ₴</b>\n"
-                f"🛡 Резерв: {plan['reserveUah']:,.0f} ₴\n"
-                f"📅 Днів до поповнення: <b>{plan['daysLeft']}</b>\n"
-                f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>",
+                f"💰 <b>Тижневий бюджет (до {plan['allowanceLabel']} {plan['nextResetDate']})</b>\n\n"
+                f"💵 Дано на тиждень: <b>{plan['weeklyAllowanceUah']:,.0f} ₴</b>\n"
+                f"🎯 Ціль залишку: <b>{plan['targetSaveUah']:,.0f} ₴</b>\n"
+                f"💸 Витрачено за тиждень: <b>{plan['spentThisWeekUah']:,.0f} ₴</b>\n"
+                f"💳 Зараз на картці: {own_uah:,.0f} ₴\n"
+                f"📅 Днів до кінця тижня: <b>{plan['daysLeft']}</b>\n"
+                f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>\n\n"
+                f"{status_line}\n\n"
+                f"<i>Змінити:</i> <code>/setbudget 1500 300 пн</code>",
                 reply_markup=kb,
             )
             return
@@ -304,7 +346,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             summary_30 = summarize_transactions(clean_items, days=30)
 
             own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
-            plan = compute_budget_plan(own_uah)
+            plan = compute_budget_plan(own_uah, clean_items=clean_items)
             today_info = summary_30["today"]
             today_left = max(0.0, float(today_info["limitUah"]) - float(today_info["spentUah"])) if today_info["limitUah"] > 0 else own_uah
             eat_budget = round(min(own_uah, max(today_left, plan["dailySafeUah"])), 2)
@@ -338,7 +380,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             summary = summarize_transactions(cur_items, days=30)
             summary["comparison"] = comparison
             own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-            plan = compute_budget_plan(own_uah)
+            plan = compute_budget_plan(own_uah, clean_items=cur_items)
             advice = await analyze_finances(summary, plan, own_uah, 30, question)
             await send_telegram_message(
                 chat_id,

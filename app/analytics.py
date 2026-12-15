@@ -206,30 +206,59 @@ def detect_subscriptions(items: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def compute_budget_plan(own_funds_uah: float, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+def compute_budget_plan(
+    own_funds_uah: float,
+    clean_items: list[dict[str, Any]] | None = None,
+    settings: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     cfg = settings or load_budget_settings()
     wd_key = cfg["allowanceWeekday"]
-    reserve_uah = float(cfg["reserveUah"])
+    weekly_uah = float(cfg["weeklyAllowanceUah"])
+    target_save_uah = float(cfg["targetSaveUah"])
 
     now = datetime.now(KYIV_TZ).date()
     target_wd = WEEKDAY_KEYS.index(wd_key)
-    days_ahead = (target_wd - now.weekday()) % 7
-    if days_ahead == 0:
-        days_ahead = 7
-    next_date = now + timedelta(days=days_ahead)
+    days_since_start = (now.weekday() - target_wd) % 7
+    week_start_date = now - timedelta(days=days_since_start)
+    week_start_ts = int(
+        datetime(week_start_date.year, week_start_date.month, week_start_date.day, tzinfo=KYIV_TZ).timestamp()
+    )
 
-    days_left = max(1, days_ahead)
-    available_uah = max(0.0, round(own_funds_uah - reserve_uah, 2))
-    daily_safe_uah = round(available_uah / days_left, 2)
+    days_left = 7 - days_since_start
+    next_date = week_start_date + timedelta(days=7)
+
+    spent_this_week = 0.0
+    if clean_items:
+        spent_this_week = round(
+            sum(
+                abs(int(t.get("amount", 0)))
+                for t in clean_items
+                if int(t.get("amount", 0)) < 0 and int(t.get("time", 0)) >= week_start_ts
+            )
+            / 100.0,
+            2,
+        )
+
+    allowed_week_spend = max(0.0, round(weekly_uah - target_save_uah, 2))
+    remaining_by_plan = round(allowed_week_spend - spent_this_week, 2)
+    available_uah = max(0.0, round(min(remaining_by_plan, own_funds_uah - target_save_uah), 2))
+    if remaining_by_plan < 0:
+        available_uah = 0.0
+    daily_safe_uah = round(available_uah / max(1, days_left), 2)
+    projected_end_save = round(weekly_uah - spent_this_week, 2)
 
     return {
         "allowanceWeekday": wd_key,
         "allowanceLabel": WEEKDAY_LABELS.get(wd_key, wd_key),
-        "reserveUah": reserve_uah,
-        "nextPaydayDate": next_date.strftime("%d.%m"),
+        "weeklyAllowanceUah": weekly_uah,
+        "targetSaveUah": target_save_uah,
+        "spentThisWeekUah": spent_this_week,
+        "nextResetDate": next_date.strftime("%d.%m"),
         "daysLeft": days_left,
         "availableUah": available_uah,
         "dailySafeUah": daily_safe_uah,
+        "projectedEndSaveUah": projected_end_save,
+        "onTrack": remaining_by_plan >= 0,
     }
 
 
