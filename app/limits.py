@@ -33,8 +33,8 @@ DEFAULT_LIMITS: dict[str, float] = {
 DEFAULT_BUDGET: dict[str, Any] = {
     "allowanceWeekday": "mon",
     "endWeekday": "fri",
-    "weeklyAllowanceUah": 1500.0,
-    "targetSaveUah": 300.0,
+    "weeklyAllowanceUah": 1200.0,
+    "targetSaveUah": 500.0,
 }
 
 
