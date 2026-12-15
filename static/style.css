@@ -515,3 +515,83 @@ body {
   white-space: nowrap;
 }
 
+@media (max-width: 640px) {
+  .header {
+    padding: 14px 14px 8px;
+    gap: 10px;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .period-tabs {
+    width: 100%;
+  }
+
+  .tab {
+    flex: 1;
+    text-align: center;
+    padding: 9px 6px;
+    font-size: 13px;
+  }
+
+  #setup-webhooks-btn,
+  #refresh-btn {
+    flex: 1;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  .container {
+    padding: 12px 14px 32px;
+    gap: 14px;
+  }
+
+  .card {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .card-value {
+    font-size: 22px;
+  }
+
+  .card-header {
+    flex-wrap: wrap;
+  }
+
+  .search-input {
+    width: 100%;
+    font-size: 16px;
+    padding: 9px 12px;
+  }
+
+  .limits-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .limit-field input,
+  .auth-card input {
+    font-size: 16px;
+    padding: 10px 12px;
+  }
+
+  .btn {
+    min-height: 40px;
+  }
+
+  .daily-chart {
+    height: 150px;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .tx-list {
+    max-height: none;
+  }
+
+  .tx-item {
+    padding: 10px;
+  }
+}
+
