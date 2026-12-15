@@ -219,10 +219,10 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             plan = compute_budget_plan(own_uah)
             await send_telegram_message(
                 chat_id,
-                f"💰 <b>Вільний бюджет до {plan['nextPaydayDate']}</b>\n\n"
+                f"💰 <b>Вільний бюджет до {plan['allowanceLabel']} ({plan['nextPaydayDate']})</b>\n\n"
                 f"💳 Власні кошти: <b>{own_uah:,.2f} ₴</b>\n"
                 f"🛡 Резерв: {plan['reserveUah']:,.0f} ₴\n"
-                f"📅 Днів до зарплати: <b>{plan['daysLeft']}</b>\n"
+                f"📅 Днів до поповнення: <b>{plan['daysLeft']}</b>\n"
                 f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>",
                 reply_markup=kb,
             )

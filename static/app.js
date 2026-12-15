@@ -108,9 +108,9 @@ async function loadDashboard(force = false) {
     if (data.budgetPlan) {
       const bp = data.budgetPlan;
       document.getElementById("budget-daily-val").textContent = `${fmtUah(bp.dailySafeUah)} / день`;
-      document.getElementById("budget-days-val").textContent = `До ${bp.nextPaydayDate}: ${bp.daysLeft} дн.`;
+      document.getElementById("budget-days-val").textContent = `До ${bp.allowanceLabel} (${bp.nextPaydayDate}): ${bp.daysLeft} дн.`;
       document.getElementById("budget-avail-val").textContent = `Вільно: ${fmtUah(bp.availableUah)} (резерв: ${fmtUah(bp.reserveUah)})`;
-      document.getElementById("budget-payday-input").value = bp.paydayDay;
+      document.getElementById("budget-weekday-select").value = bp.allowanceWeekday || "mon";
       document.getElementById("budget-reserve-input").value = bp.reserveUah;
     }
 
@@ -259,7 +259,7 @@ document.getElementById("toggle-budget-btn").addEventListener("click", () => {
 });
 
 document.getElementById("save-budget-btn").addEventListener("click", async () => {
-  const paydayDay = Number(document.getElementById("budget-payday-input").value || 5);
+  const allowanceWeekday = document.getElementById("budget-weekday-select").value || "mon";
   const reserveUah = Number(document.getElementById("budget-reserve-input").value || 0);
   try {
     const res = await fetch("/api/budget", {
@@ -268,7 +268,7 @@ document.getElementById("save-budget-btn").addEventListener("click", async () =>
         "Content-Type": "application/json",
         "X-Dashboard-Key": getKey(),
       },
-      body: JSON.stringify({ paydayDay, reserveUah }),
+      body: JSON.stringify({ allowanceWeekday, reserveUah }),
     });
     if (!res.ok) {
       showBanner("Не вдалося зберегти бюджет");

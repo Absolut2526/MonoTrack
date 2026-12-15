@@ -108,7 +108,7 @@
 
     <section class="card">
       <div class="card-header">
-        <h3>💰 Вільний бюджет до зарплати</h3>
+        <h3>💰 Бюджет на тиждень (до поповнення)</h3>
         <button id="toggle-budget-btn" class="btn btn-outline">⚙️ Налаштувати</button>
       </div>
       <div class="budget-summary">
@@ -124,12 +124,20 @@
       <div id="budget-editor" class="limits-editor hidden">
         <div class="limits-grid">
           <div class="limit-field">
-            <label>День зарплати (1–31)</label>
-            <input id="budget-payday-input" type="number" min="1" max="31" value="5" />
+            <label>День поповнення</label>
+            <select id="budget-weekday-select" class="select-field">
+              <option value="mon">Понеділок</option>
+              <option value="tue">Вівторок</option>
+              <option value="wed">Середа</option>
+              <option value="thu">Четвер</option>
+              <option value="fri">П'ятниця</option>
+              <option value="sat">Субота</option>
+              <option value="sun">Неділя</option>
+            </select>
           </div>
           <div class="limit-field">
             <label>Резерв / відкласти (₴)</label>
-            <input id="budget-reserve-input" type="number" min="0" step="100" value="2000" />
+            <input id="budget-reserve-input" type="number" min="0" step="50" value="0" />
           </div>
         </div>
         <div class="limits-actions">

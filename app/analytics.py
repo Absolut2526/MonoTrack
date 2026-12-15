@@ -5,7 +5,14 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from app.limits import KYIV_TZ, WEEKDAY_KEYS, get_limit_for_dt, load_budget_settings, load_limits
+from app.limits import (
+    KYIV_TZ,
+    WEEKDAY_KEYS,
+    WEEKDAY_LABELS,
+    get_limit_for_dt,
+    load_budget_settings,
+    load_limits,
+)
 from app.mcc import get_category
 
 SUBSCRIPTION_MCCS = {4814, 4816, 4899, 5734, 5815, 5816, 5817, 5818}
@@ -178,27 +185,25 @@ def detect_subscriptions(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 def compute_budget_plan(own_funds_uah: float, settings: dict[str, Any] | None = None) -> dict[str, Any]:
     cfg = settings or load_budget_settings()
-    payday_day = int(cfg["paydayDay"])
+    wd_key = cfg["allowanceWeekday"]
     reserve_uah = float(cfg["reserveUah"])
 
     now = datetime.now(KYIV_TZ).date()
-    last_day_this_month = calendar.monthrange(now.year, now.month)[1]
-    target_day = min(payday_day, last_day_this_month)
-    next_payday = now.replace(day=target_day)
-    if next_payday <= now:
-        next_month = now.month + 1 if now.month < 12 else 1
-        next_year = now.year if now.month < 12 else now.year + 1
-        last_day_next = calendar.monthrange(next_year, next_month)[1]
-        next_payday = now.replace(year=next_year, month=next_month, day=min(payday_day, last_day_next))
+    target_wd = WEEKDAY_KEYS.index(wd_key)
+    days_ahead = (target_wd - now.weekday()) % 7
+    if days_ahead == 0:
+        days_ahead = 7
+    next_date = now + timedelta(days=days_ahead)
 
-    days_left = max(1, (next_payday - now).days)
+    days_left = max(1, days_ahead)
     available_uah = max(0.0, round(own_funds_uah - reserve_uah, 2))
     daily_safe_uah = round(available_uah / days_left, 2)
 
     return {
-        "paydayDay": payday_day,
+        "allowanceWeekday": wd_key,
+        "allowanceLabel": WEEKDAY_LABELS.get(wd_key, wd_key),
         "reserveUah": reserve_uah,
-        "nextPaydayDate": next_payday.strftime("%d.%m.%Y"),
+        "nextPaydayDate": next_date.strftime("%d.%m"),
         "daysLeft": days_left,
         "availableUah": available_uah,
         "dailySafeUah": daily_safe_uah,

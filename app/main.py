@@ -157,7 +157,7 @@ async def update_budget(
     _check_dashboard_auth(x_dashboard_key)
     payload: dict[str, Any] = await request.json()
     saved = save_budget_settings(
-        payday_day=int(payload.get("paydayDay", 5)),
+        allowance_weekday=str(payload.get("allowanceWeekday", "mon")),
         reserve_uah=float(payload.get("reserveUah", 0)),
     )
     return JSONResponse({"ok": True, "budget": saved})
