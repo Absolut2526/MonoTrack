@@ -654,3 +654,41 @@ body {
   gap: 10px;
 }
 
+.ai-card {
+  background: linear-gradient(135deg, #161920 0%, #1a1829 100%);
+  border-color: #322b54;
+}
+
+.ai-ask-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ai-input {
+  flex: 1;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+  outline: none;
+}
+
+.ai-output {
+  margin-top: 14px;
+  padding: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 640px) {
+  .ai-input {
+    font-size: 16px;
+  }
+}
+

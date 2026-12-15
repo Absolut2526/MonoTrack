@@ -9,6 +9,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.ai_advisor import analyze_finances, has_ai_key
 from app.analytics import (
     compute_budget_plan,
     compute_comparison,
@@ -116,6 +117,7 @@ async def get_dashboard(
             "limits": load_limits(),
             "weekdayLabels": WEEKDAY_LABELS,
             "budgetPlan": budget_plan,
+            "aiConfigured": has_ai_key(),
             "summary": summary,
         })
     except HTTPException:
@@ -159,6 +161,38 @@ async def update_budget(
         reserve_uah=float(payload.get("reserveUah", 0)),
     )
     return JSONResponse({"ok": True, "budget": saved})
+
+
+@app.post("/api/ai-analyze")
+async def ai_analyze(
+    request: Request,
+    x_dashboard_key: str | None = Header(default=None),
+) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    payload: dict[str, Any] = await request.json()
+    days = int(payload.get("days", 30))
+    question = str(payload.get("question", "")).strip()
+
+    try:
+        info = await mono_client.get_client_info()
+        primary = mono_client.pick_primary_account(info)
+        if not primary:
+            raise HTTPException(status_code=404, detail="Чорну картку Monobank не знайдено.")
+
+        fetch_days = 1 if days == 0 else (14 if days == 7 else 30)
+        raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(fetch_days))
+        cur_items, comparison = compute_comparison(raw_items, days)
+        summary = summarize_transactions(cur_items, days=days)
+        summary["comparison"] = comparison
+        own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
+        budget_plan = compute_budget_plan(own_funds_uah)
+
+        advice = await analyze_finances(summary, budget_plan, own_funds_uah, days, question)
+        return JSONResponse({"ok": True, "advice": advice})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/webhook/monobank")

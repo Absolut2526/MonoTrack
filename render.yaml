@@ -13,5 +13,7 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: DASHBOARD_KEY
         generateValue: true

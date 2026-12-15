@@ -187,6 +187,49 @@ async function loadDashboard(force = false) {
   }
 }
 
+async function runAiAnalysis(question = "") {
+  const outEl = document.getElementById("ai-output");
+  const btn = document.getElementById("ai-analyze-btn");
+  const askBtn = document.getElementById("ai-ask-btn");
+  btn.disabled = true;
+  askBtn.disabled = true;
+  outEl.classList.remove("hidden");
+  outEl.textContent = "⏳ Аналізую твої витрати...";
+
+  try {
+    const res = await fetch("/api/ai-analyze", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Dashboard-Key": getKey(),
+      },
+      body: JSON.stringify({ days: currentDays, question }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      outEl.textContent = `⚠️ ${data.detail || "Помилка ШІ-аналізу"}`;
+      return;
+    }
+    outEl.textContent = data.advice;
+  } catch (err) {
+    outEl.textContent = `⚠️ Помилка мережі: ${err.message}`;
+  } finally {
+    btn.disabled = false;
+    askBtn.disabled = false;
+  }
+}
+
+document.getElementById("ai-analyze-btn").addEventListener("click", () => runAiAnalysis(""));
+document.getElementById("ai-ask-btn").addEventListener("click", () => {
+  const q = document.getElementById("ai-question-input").value.trim();
+  runAiAnalysis(q);
+});
+document.getElementById("ai-question-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    runAiAnalysis(e.target.value.trim());
+  }
+});
+
 function renderSubscriptions(subs) {
   const listEl = document.getElementById("subs-list");
   const totalEl = document.getElementById("subs-total");

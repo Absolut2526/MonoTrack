@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import html
 import os
 from datetime import datetime
 from typing import Any
 
 import httpx
 
+from app.ai_advisor import analyze_finances
 from app.analytics import (
     KYIV_TZ,
     compute_budget_plan,
+    compute_comparison,
     detect_subscriptions,
     fmt_uah,
     start_of_day_ts,
@@ -34,7 +37,7 @@ def _main_keyboard() -> dict[str, Any]:
             [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
             [{"text": "🏆 Топ категорій"}, {"text": "🏪 Топ місць"}],
             [{"text": "💰 Бюджет"}, {"text": "🔄 Підписки"}],
-            [{"text": "🌐 Дашборд"}],
+            [{"text": "✨ ШІ-порада"}, {"text": "🌐 Дашборд"}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
@@ -124,8 +127,10 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         "🏪 топ місць": "/merchants",
         "💰 бюджет": "/budget",
         "🔄 підписки": "/subs",
+        "✨ ші-порада": "/ai",
         "🌐 дашборд": "/dashboard",
     }
+    is_command = text.startswith("/") or (text.lower() in button_aliases)
     cmd = button_aliases.get(text.lower(), text.split()[0].lower())
     kb = _main_keyboard()
 
@@ -286,6 +291,22 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                     )
 
             await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
+            return
+
+        if cmd == "/ai" or not is_command:
+            question = "" if cmd == "/ai" else text
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+            cur_items, comparison = compute_comparison(raw_items, 30)
+            summary = summarize_transactions(cur_items, days=30)
+            summary["comparison"] = comparison
+            own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
+            plan = compute_budget_plan(own_uah)
+            advice = await analyze_finances(summary, plan, own_uah, 30, question)
+            await send_telegram_message(
+                chat_id,
+                f"🧠 <b>ШІ-фінансовий радник</b>\n\n{html.escape(advice)}",
+                reply_markup=kb,
+            )
             return
 
         await send_telegram_message(chat_id, "Невідома команда. Напиши /help або скористайся кнопками внизу.", reply_markup=kb)

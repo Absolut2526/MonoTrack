@@ -6,6 +6,7 @@
 1. **Monobank (`MONO_TOKEN`)**: перейди на [api.monobank.ua](https://api.monobank.ua/), відскануй QR-код у додатку Monobank і скопіюй персональний токен (доступ лише на читання).
 2. **Telegram Bot (`TELEGRAM_BOT_TOKEN`)**: створи бота через `@BotFather` (`/newbot`) і скопіюй токен.
 3. **Твій Chat ID (`TELEGRAM_CHAT_ID`)**: дізнайся свій числовий ID через `@userinfobot` (або напиши `/id` боту після запуску).
+4. **Google Gemini (`GEMINI_API_KEY`)**: безкоштовний ключ для ШІ-аналітика на [aistudio.google.com](https://aistudio.google.com/apikey).
 
 ## 2. Деплой на Render
 1. Завантаж папку `MonoTrack` у новий репозиторій на **GitHub**.
