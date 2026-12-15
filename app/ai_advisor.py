@@ -31,13 +31,25 @@ async def _pick_model(client: httpx.AsyncClient, api_key: str) -> str:
     if not supported:
         raise RuntimeError("Для цього GEMINI_API_KEY не знайдено жодної моделі з generateContent.")
 
-    # Prefer flash models first
-    for name in supported:
+    # Exclude audio/tts/image/embedding-only models
+    excluded = ("tts", "audio", "image", "embedding", "aqa", "robotics", "computer-use")
+    text_models = [
+        name for name in supported
+        if not any(tag in name.lower() for tag in excluded)
+    ] or supported
+
+    # Prefer standard flash text models first
+    for preferred in ("models/gemini-2.5-flash", "models/gemini-2.0-flash", "models/gemini-1.5-flash"):
+        if preferred in text_models:
+            _cached_model = preferred
+            return preferred
+
+    for name in text_models:
         if "flash" in name.lower():
             _cached_model = name
             return name
 
-    _cached_model = supported[0]
+    _cached_model = text_models[0]
     return _cached_model
 
 
