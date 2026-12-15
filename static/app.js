@@ -395,6 +395,7 @@ async function updateCash(delta) {
     const data = await res.json();
     if (res.ok) {
       document.getElementById("cash-val").textContent = fmtUah(data.cashUah);
+      await loadDashboard(false);
     }
   } catch (err) {
     showBanner(`Помилка: ${err.message}`);

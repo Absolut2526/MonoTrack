@@ -93,7 +93,8 @@ async def get_dashboard(
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items)
+        cash_uah = load_cash()
+        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items, cash_uah=cash_uah)
 
         accounts = [
             {
@@ -216,7 +217,8 @@ async def ai_analyze(
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items)
+        cash_uah = load_cash()
+        budget_plan = compute_budget_plan(own_funds_uah, clean_items=filtered_items, cash_uah=cash_uah)
 
         advice = await analyze_finances(summary, budget_plan, own_funds_uah, days, question)
         return JSONResponse({"ok": True, "advice": advice})

@@ -210,6 +210,7 @@ def compute_budget_plan(
     own_funds_uah: float,
     clean_items: list[dict[str, Any]] | None = None,
     settings: dict[str, Any] | None = None,
+    cash_uah: float = 0.0,
 ) -> dict[str, Any]:
     cfg = settings or load_budget_settings()
     wd_key = cfg["allowanceWeekday"]
@@ -242,9 +243,10 @@ def compute_budget_plan(
             2,
         )
 
+    total_funds_uah = round(own_funds_uah + cash_uah, 2)
     allowed_week_spend = max(0.0, round(weekly_uah - target_save_uah, 2))
     remaining_by_plan = round(allowed_week_spend - spent_this_week, 2)
-    available_uah = max(0.0, round(min(remaining_by_plan, own_funds_uah - target_save_uah), 2))
+    available_uah = max(0.0, round(min(remaining_by_plan, total_funds_uah - target_save_uah), 2))
     if remaining_by_plan < 0:
         available_uah = 0.0
     daily_safe_uah = round(available_uah / max(1, days_left), 2)
@@ -257,6 +259,8 @@ def compute_budget_plan(
         "endLabel": WEEKDAY_LABELS.get(end_wd_key, end_wd_key),
         "weeklyAllowanceUah": weekly_uah,
         "targetSaveUah": target_save_uah,
+        "cashUah": round(cash_uah, 2),
+        "totalFundsUah": total_funds_uah,
         "spentThisWeekUah": spent_this_week,
         "nextResetDate": end_date.strftime("%d.%m"),
         "daysLeft": days_left,

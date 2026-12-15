@@ -305,7 +305,8 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(7))
             clean_items = filter_clean_transactions(raw_items, clean_only=True)
             own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
-            plan = compute_budget_plan(own_uah, clean_items=clean_items)
+            cash_uah = load_cash()
+            plan = compute_budget_plan(own_uah, clean_items=clean_items, cash_uah=cash_uah)
             status_line = (
                 f"✅ У кінці тижня залишиться ~<b>{plan['projectedEndSaveUah']:.0f} ₴</b>"
                 if plan["onTrack"]
@@ -317,7 +318,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                 f"💵 Дано на тиждень: <b>{plan['weeklyAllowanceUah']:,.0f} ₴</b>\n"
                 f"🎯 Ціль залишку: <b>{plan['targetSaveUah']:,.0f} ₴</b>\n"
                 f"💸 Витрачено з {plan['allowanceLabel']}: <b>{plan['spentThisWeekUah']:,.0f} ₴</b>\n"
-                f"💳 Зараз на картці: {own_uah:,.0f} ₴\n"
+                f"💼 Є зараз: <b>{plan['totalFundsUah']:,.0f} ₴</b> (картка {own_uah:,.0f} + нал {cash_uah:,.0f})\n"
                 f"📅 Днів до {plan['endLabel']} (вкл.): <b>{plan['daysLeft']}</b>\n"
                 f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>\n\n"
                 f"{status_line}\n\n"
@@ -363,7 +364,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
             cash_uah = load_cash()
             total_avail_uah = own_uah + cash_uah
-            plan = compute_budget_plan(total_avail_uah, clean_items=clean_items)
+            plan = compute_budget_plan(own_uah, clean_items=clean_items, cash_uah=cash_uah)
             today_info = summary_30["today"]
             today_left = max(0.0, float(today_info["limitUah"]) - float(today_info["spentUah"])) if today_info["limitUah"] > 0 else total_avail_uah
             eat_budget = round(min(total_avail_uah, max(today_left, plan["dailySafeUah"])), 2)
@@ -397,7 +398,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             summary = summarize_transactions(cur_items, days=30)
             summary["comparison"] = comparison
             own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
-            plan = compute_budget_plan(own_uah, clean_items=cur_items)
+            plan = compute_budget_plan(own_uah, clean_items=cur_items, cash_uah=load_cash())
             advice = await analyze_finances(summary, plan, own_uah, 30, question)
             await send_telegram_message(
                 chat_id,
