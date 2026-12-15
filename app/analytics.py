@@ -213,6 +213,7 @@ def compute_budget_plan(
 ) -> dict[str, Any]:
     cfg = settings or load_budget_settings()
     wd_key = cfg["allowanceWeekday"]
+    end_wd_key = cfg.get("endWeekday", "fri")
     weekly_uah = float(cfg["weeklyAllowanceUah"])
     target_save_uah = float(cfg["targetSaveUah"])
 
@@ -224,8 +225,10 @@ def compute_budget_plan(
         datetime(week_start_date.year, week_start_date.month, week_start_date.day, tzinfo=KYIV_TZ).timestamp()
     )
 
-    days_left = 7 - days_since_start
-    next_date = week_start_date + timedelta(days=7)
+    end_wd = WEEKDAY_KEYS.index(end_wd_key)
+    days_to_end = (end_wd - now.weekday()) % 7
+    days_left = days_to_end + 1  # inclusive of end day (e.g. Friday)
+    end_date = now + timedelta(days=days_to_end)
 
     spent_this_week = 0.0
     if clean_items:
@@ -250,10 +253,12 @@ def compute_budget_plan(
     return {
         "allowanceWeekday": wd_key,
         "allowanceLabel": WEEKDAY_LABELS.get(wd_key, wd_key),
+        "endWeekday": end_wd_key,
+        "endLabel": WEEKDAY_LABELS.get(end_wd_key, end_wd_key),
         "weeklyAllowanceUah": weekly_uah,
         "targetSaveUah": target_save_uah,
         "spentThisWeekUah": spent_this_week,
-        "nextResetDate": next_date.strftime("%d.%m"),
+        "nextResetDate": end_date.strftime("%d.%m"),
         "daysLeft": days_left,
         "availableUah": available_uah,
         "dailySafeUah": daily_safe_uah,

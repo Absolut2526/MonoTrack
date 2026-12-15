@@ -97,7 +97,7 @@ def _build_financial_context(
         f"Кількість операцій: {summary.get('txCount', 0)}\n"
         f"Динаміка: {cmp_text}\n"
         f"Сьогодні витрачено: {today.get('spentUah', 0):.2f} ₴ при ліміті {today.get('limitUah', 0):.0f} ₴\n"
-        f"Тижневий бюджет (оновлення що{bp.get('allowanceLabel', 'Пн')}, {bp.get('nextResetDate', '—')}): "
+        f"Тижневий бюджет (до {bp.get('endLabel', 'Пт')}, {bp.get('nextResetDate', '—')}): "
         f"дано {bp.get('weeklyAllowanceUah', 0):.0f} ₴, ціль залишити {bp.get('targetSaveUah', 0):.0f} ₴, "
         f"витрачено за тиждень {bp.get('spentThisWeekUah', 0):.0f} ₴, "
         f"залишилось {bp.get('daysLeft', '—')} дн., можна витрачати {bp.get('dailySafeUah', 0):.2f} ₴/день\n"

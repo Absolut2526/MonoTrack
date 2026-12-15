@@ -163,6 +163,7 @@ async def update_budget(
         allowance_weekday=str(payload.get("allowanceWeekday", "mon")),
         weekly_allowance_uah=float(payload.get("weeklyAllowanceUah", 1500)),
         target_save_uah=float(payload.get("targetSaveUah", 300)),
+        end_weekday=str(payload.get("endWeekday", "fri")),
     )
     return JSONResponse({"ok": True, "budget": saved})
 

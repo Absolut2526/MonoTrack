@@ -109,9 +109,9 @@ async function loadDashboard(force = false) {
     if (data.budgetPlan) {
       const bp = data.budgetPlan;
       document.getElementById("budget-daily-val").textContent = `${fmtUah(bp.dailySafeUah)} / день`;
-      document.getElementById("budget-days-val").textContent = `До ${bp.allowanceLabel} (${bp.nextResetDate}): ${bp.daysLeft} дн. · витрачено ${fmtUah(bp.spentThisWeekUah)}`;
+      document.getElementById("budget-days-val").textContent = `До ${bp.endLabel} (${bp.nextResetDate}): ${bp.daysLeft} дн. · витрачено ${fmtUah(bp.spentThisWeekUah)}`;
       document.getElementById("budget-avail-val").textContent = `Вільно: ${fmtUah(bp.availableUah)} (ціль залишку: ${fmtUah(bp.targetSaveUah)})`;
-      document.getElementById("budget-weekday-select").value = bp.allowanceWeekday || "mon";
+      document.getElementById("budget-end-select").value = bp.endWeekday || "fri";
       document.getElementById("budget-weekly-input").value = bp.weeklyAllowanceUah;
       document.getElementById("budget-save-input").value = bp.targetSaveUah;
     }
@@ -261,7 +261,7 @@ document.getElementById("toggle-budget-btn").addEventListener("click", () => {
 });
 
 document.getElementById("save-budget-btn").addEventListener("click", async () => {
-  const allowanceWeekday = document.getElementById("budget-weekday-select").value || "mon";
+  const endWeekday = document.getElementById("budget-end-select").value || "fri";
   const weeklyAllowanceUah = Number(document.getElementById("budget-weekly-input").value || 0);
   const targetSaveUah = Number(document.getElementById("budget-save-input").value || 0);
   try {
@@ -271,7 +271,7 @@ document.getElementById("save-budget-btn").addEventListener("click", async () =>
         "Content-Type": "application/json",
         "X-Dashboard-Key": getKey(),
       },
-      body: JSON.stringify({ allowanceWeekday, weeklyAllowanceUah, targetSaveUah }),
+      body: JSON.stringify({ allowanceWeekday: "mon", endWeekday, weeklyAllowanceUah, targetSaveUah }),
     });
     if (!res.ok) {
       showBanner("Не вдалося зберегти бюджет");

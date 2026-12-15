@@ -186,15 +186,14 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             weekly_val = float(parts[1])
             save_val = float(parts[2])
             wd_map = {"пн": "mon", "вт": "tue", "ср": "wed", "чт": "thu", "пт": "fri", "сб": "sat", "нд": "sun"}
-            wd_raw = parts[3].lower() if len(parts) >= 4 else "mon"
-            wd_key = wd_map.get(wd_raw, wd_raw)
-            saved = save_budget_settings(wd_key, weekly_val, save_val)
+            wd_raw = parts[3].lower() if len(parts) >= 4 else "fri"
+            end_key = wd_map.get(wd_raw, wd_raw)
+            saved = save_budget_settings("mon", weekly_val, save_val, end_weekday=end_key)
             await send_telegram_message(
                 chat_id,
                 f"✅ Збережено!\n"
                 f"На тиждень: <b>{saved['weeklyAllowanceUah']:.0f} ₴</b>\n"
-                f"Залишити в кінці: <b>{saved['targetSaveUah']:.0f} ₴</b>\n"
-                f"День поповнення: <b>{WEEKDAY_LABELS.get(saved['allowanceWeekday'], 'Пн')}</b>\n\n"
+                f"Залишити до {WEEKDAY_LABELS.get(saved['endWeekday'], 'Пт')}: <b>{saved['targetSaveUah']:.0f} ₴</b>\n\n"
                 "Натисни <b>💰 Бюджет</b>, щоб побачити розрахунок.",
                 reply_markup=kb,
             )
@@ -260,15 +259,15 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             )
             await send_telegram_message(
                 chat_id,
-                f"💰 <b>Тижневий бюджет (до {plan['allowanceLabel']} {plan['nextResetDate']})</b>\n\n"
+                f"💰 <b>Тижневий бюджет (до {plan['endLabel']} {plan['nextResetDate']})</b>\n\n"
                 f"💵 Дано на тиждень: <b>{plan['weeklyAllowanceUah']:,.0f} ₴</b>\n"
                 f"🎯 Ціль залишку: <b>{plan['targetSaveUah']:,.0f} ₴</b>\n"
-                f"💸 Витрачено за тиждень: <b>{plan['spentThisWeekUah']:,.0f} ₴</b>\n"
+                f"💸 Витрачено з {plan['allowanceLabel']}: <b>{plan['spentThisWeekUah']:,.0f} ₴</b>\n"
                 f"💳 Зараз на картці: {own_uah:,.0f} ₴\n"
-                f"📅 Днів до кінця тижня: <b>{plan['daysLeft']}</b>\n"
+                f"📅 Днів до {plan['endLabel']} (вкл.): <b>{plan['daysLeft']}</b>\n"
                 f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>\n\n"
                 f"{status_line}\n\n"
-                f"<i>Змінити:</i> <code>/setbudget 1500 300 пн</code>",
+                f"<i>Змінити:</i> <code>/setbudget 1500 300</code>",
                 reply_markup=kb,
             )
             return
