@@ -43,21 +43,10 @@ class MonobankClient:
             return data
 
     def pick_primary_account(self, client_info: dict[str, Any]) -> dict[str, Any] | None:
-        accounts = [a for a in client_info.get("accounts", []) if a.get("currencyCode") == UAH_CURRENCY_CODE]
-        if not accounts:
-            all_acc = client_info.get("accounts", [])
-            return all_acc[0] if all_acc else None
-
-        if self.preferred_card_type:
-            for acc in accounts:
-                if acc.get("type", "").lower() == self.preferred_card_type:
-                    return acc
-
-        for card_type in ("black", "white", "platinum", "iron"):
-            for acc in accounts:
-                if acc.get("type", "").lower() == card_type:
-                    return acc
-        return accounts[0]
+        for acc in client_info.get("accounts", []):
+            if acc.get("currencyCode") == UAH_CURRENCY_CODE and acc.get("type", "").lower() == "black":
+                return acc
+        return None
 
     async def get_statement(
         self, account_id: str, from_ts: int, to_ts: int | None = None, force: bool = False
