@@ -1,4 +1,5 @@
 let currentDays = 30;
+let cleanOnly = localStorage.getItem("monotrack_clean") !== "false";
 let allTransactions = [];
 let currentLimits = {};
 let weekdayLabels = {
@@ -62,7 +63,7 @@ function escapeHtml(str) {
 async function loadDashboard(force = false) {
   hideBanner();
   try {
-    const res = await fetch(`/api/dashboard?days=${currentDays}&force=${force}`, {
+    const res = await fetch(`/api/dashboard?days=${currentDays}&clean=${cleanOnly}&force=${force}`, {
       headers: { "X-Dashboard-Key": getKey() },
     });
     if (res.status === 401) {
@@ -204,7 +205,7 @@ async function runAiAnalysis(question = "") {
         "Content-Type": "application/json",
         "X-Dashboard-Key": getKey(),
       },
-      body: JSON.stringify({ days: currentDays, question }),
+      body: JSON.stringify({ days: currentDays, clean: cleanOnly, question }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -374,6 +375,15 @@ document.getElementById("save-limits-btn").addEventListener("click", async () =>
   } catch (err) {
     showBanner(`Помилка: ${err.message}`);
   }
+});
+
+const cleanBtn = document.getElementById("clean-toggle-btn");
+cleanBtn.classList.toggle("active", cleanOnly);
+cleanBtn.addEventListener("click", () => {
+  cleanOnly = !cleanOnly;
+  localStorage.setItem("monotrack_clean", String(cleanOnly));
+  cleanBtn.classList.toggle("active", cleanOnly);
+  loadDashboard(false);
 });
 
 document.querySelectorAll(".tab").forEach((btn) => {

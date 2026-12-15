@@ -23,6 +23,29 @@ SUBSCRIPTION_KEYWORDS = (
 )
 
 
+INTERNAL_TRANSFER_MARKERS = (
+    "поповнення «",
+    "зняття банки",
+    "часткове зняття банки",
+    "з білої картки",
+    "на білу картку",
+    "з чорної картки",
+    "на чорну картку",
+    "між власними",
+)
+
+
+def is_internal_transfer(tx: dict[str, Any]) -> bool:
+    desc = (tx.get("description") or "").strip().lower()
+    return any(marker in desc for marker in INTERNAL_TRANSFER_MARKERS)
+
+
+def filter_clean_transactions(items: list[dict[str, Any]], clean_only: bool = True) -> list[dict[str, Any]]:
+    if not clean_only:
+        return items
+    return [tx for tx in items if not is_internal_transfer(tx)]
+
+
 def fmt_uah(kopecks: int) -> str:
     value = kopecks / 100.0
     return f"{value:,.2f}".replace(",", " ") + " ₴"

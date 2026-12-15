@@ -13,6 +13,7 @@ from app.analytics import (
     compute_budget_plan,
     compute_comparison,
     detect_subscriptions,
+    filter_clean_transactions,
     fmt_uah,
     start_of_day_ts,
     summarize_transactions,
@@ -229,7 +230,8 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             return
 
         if cmd == "/subs":
-            items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+            items = filter_clean_transactions(raw_items, clean_only=True)
             subs = detect_subscriptions(items)
             lines = ["🔄 <b>Підписки та регулярні списання (30 днів)</b>\n"]
             if not subs["items"]:
@@ -244,7 +246,8 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         if cmd in ("/today", "/week", "/month", "/top", "/merchants"):
             days = 0 if cmd == "/today" else (7 if cmd == "/week" else 30)
             label = "сьогодні" if cmd == "/today" else ("7 днів" if cmd == "/week" else "30 днів")
-            items = await mono_client.get_statement(primary["id"], start_of_day_ts(days))
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(days))
+            items = filter_clean_transactions(raw_items, clean_only=True)
             summary = summarize_transactions(items, days=days)
             card_type = primary.get("type", "card").capitalize()
             pans = primary.get("maskedPan", [])
@@ -296,7 +299,8 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         if cmd == "/ai" or not is_command:
             question = "" if cmd == "/ai" else text
             raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
-            cur_items, comparison = compute_comparison(raw_items, 30)
+            clean_items = filter_clean_transactions(raw_items, clean_only=True)
+            cur_items, comparison = compute_comparison(clean_items, 30)
             summary = summarize_transactions(cur_items, days=30)
             summary["comparison"] = comparison
             own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0

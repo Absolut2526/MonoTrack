@@ -13,6 +13,7 @@ from app.ai_advisor import analyze_finances, has_ai_key
 from app.analytics import (
     compute_budget_plan,
     compute_comparison,
+    filter_clean_transactions,
     start_of_day_ts,
     summarize_transactions,
 )
@@ -64,6 +65,7 @@ async def auth_required() -> dict[str, bool]:
 @app.get("/api/dashboard")
 async def get_dashboard(
     days: int = Query(default=30, ge=0, le=31),
+    clean: bool = Query(default=True),
     force: bool = Query(default=False),
     x_dashboard_key: str | None = Header(default=None),
 ) -> JSONResponse:
@@ -83,7 +85,8 @@ async def get_dashboard(
 
         fetch_days = 1 if days == 0 else (14 if days == 7 else 30)
         raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(fetch_days), force=force)
-        cur_items, comparison = compute_comparison(raw_items, days)
+        filtered_items = filter_clean_transactions(raw_items, clean_only=clean)
+        cur_items, comparison = compute_comparison(filtered_items, days)
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
@@ -171,6 +174,7 @@ async def ai_analyze(
     _check_dashboard_auth(x_dashboard_key)
     payload: dict[str, Any] = await request.json()
     days = int(payload.get("days", 30))
+    clean = bool(payload.get("clean", True))
     question = str(payload.get("question", "")).strip()
 
     try:
@@ -181,7 +185,8 @@ async def ai_analyze(
 
         fetch_days = 1 if days == 0 else (14 if days == 7 else 30)
         raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(fetch_days))
-        cur_items, comparison = compute_comparison(raw_items, days)
+        filtered_items = filter_clean_transactions(raw_items, clean_only=clean)
+        cur_items, comparison = compute_comparison(filtered_items, days)
         summary = summarize_transactions(cur_items, days=days)
         summary["comparison"] = comparison
         own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
