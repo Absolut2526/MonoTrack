@@ -9,8 +9,19 @@ from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.analytics import start_of_day_ts, summarize_transactions
-from app.limits import WEEKDAY_LABELS, load_limits, save_limits
+from app.analytics import (
+    compute_budget_plan,
+    compute_comparison,
+    start_of_day_ts,
+    summarize_transactions,
+)
+from app.limits import (
+    WEEKDAY_LABELS,
+    load_budget_settings,
+    load_limits,
+    save_budget_settings,
+    save_limits,
+)
 from app.monobank import mono_client
 from app.telegram import (
     format_live_tx_message,
@@ -69,8 +80,13 @@ async def get_dashboard(
         if not primary:
             raise HTTPException(status_code=404, detail="Рахунки Monobank не знайдено.")
 
-        items = await mono_client.get_statement(primary["id"], start_of_day_ts(days), force=force)
-        summary = summarize_transactions(items, days=days)
+        fetch_days = 1 if days == 0 else (14 if days == 7 else 30)
+        raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(fetch_days), force=force)
+        cur_items, comparison = compute_comparison(raw_items, days)
+        summary = summarize_transactions(cur_items, days=days)
+        summary["comparison"] = comparison
+        own_funds_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
+        budget_plan = compute_budget_plan(own_funds_uah)
 
         accounts = [
             {
@@ -99,6 +115,7 @@ async def get_dashboard(
             "jars": jars,
             "limits": load_limits(),
             "weekdayLabels": WEEKDAY_LABELS,
+            "budgetPlan": budget_plan,
             "summary": summary,
         })
     except HTTPException:
@@ -122,6 +139,26 @@ async def update_limits(
     payload: dict[str, Any] = await request.json()
     saved = save_limits(payload.get("limits", payload))
     return JSONResponse({"ok": True, "limits": saved})
+
+
+@app.get("/api/budget")
+async def get_budget(x_dashboard_key: str | None = Header(default=None)) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    return JSONResponse({"budget": load_budget_settings()})
+
+
+@app.post("/api/budget")
+async def update_budget(
+    request: Request,
+    x_dashboard_key: str | None = Header(default=None),
+) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    payload: dict[str, Any] = await request.json()
+    saved = save_budget_settings(
+        payday_day=int(payload.get("paydayDay", 5)),
+        reserve_uah=float(payload.get("reserveUah", 0)),
+    )
+    return JSONResponse({"ok": True, "budget": saved})
 
 
 @app.get("/webhook/monobank")

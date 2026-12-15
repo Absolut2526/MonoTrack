@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
 KYIV_TZ = ZoneInfo("Europe/Kyiv")
 LIMITS_FILE = Path(__file__).resolve().parent.parent / "limits.json"
 
-# 0 = Monday .. 6 = Sunday
 WEEKDAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 WEEKDAY_LABELS = {
     "mon": "Пн",
@@ -30,20 +30,62 @@ DEFAULT_LIMITS: dict[str, float] = {
     "sun": 1000.0,
 }
 
+DEFAULT_BUDGET: dict[str, Any] = {
+    "paydayDay": 5,
+    "reserveUah": 2000.0,
+}
 
-def load_limits() -> dict[str, float]:
+
+def _read_raw_store() -> dict[str, Any]:
     if LIMITS_FILE.exists():
         try:
-            raw = json.loads(LIMITS_FILE.read_text(encoding="utf-8"))
-            return {k: max(0.0, float(raw.get(k, DEFAULT_LIMITS[k]))) for k in WEEKDAY_KEYS}
+            data = json.loads(LIMITS_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
         except Exception:
             pass
-    return dict(DEFAULT_LIMITS)
+    return {}
+
+
+def _write_raw_store(data: dict[str, Any]) -> None:
+    LIMITS_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def load_limits() -> dict[str, float]:
+    raw = _read_raw_store()
+    src = raw.get("limits", raw) if "limits" in raw else raw
+    return {k: max(0.0, float(src.get(k, DEFAULT_LIMITS[k]))) for k in WEEKDAY_KEYS}
 
 
 def save_limits(new_limits: dict[str, float]) -> dict[str, float]:
+    raw = _read_raw_store()
     cleaned = {k: max(0.0, float(new_limits.get(k, DEFAULT_LIMITS[k]))) for k in WEEKDAY_KEYS}
-    LIMITS_FILE.write_text(json.dumps(cleaned, indent=2), encoding="utf-8")
+    raw["limits"] = cleaned
+    if "budget" not in raw:
+        raw["budget"] = dict(DEFAULT_BUDGET)
+    _write_raw_store(raw)
+    return cleaned
+
+
+def load_budget_settings() -> dict[str, Any]:
+    raw = _read_raw_store()
+    b = raw.get("budget", {})
+    day = int(b.get("paydayDay", DEFAULT_BUDGET["paydayDay"]))
+    day = max(1, min(31, day))
+    reserve = max(0.0, float(b.get("reserveUah", DEFAULT_BUDGET["reserveUah"])))
+    return {"paydayDay": day, "reserveUah": reserve}
+
+
+def save_budget_settings(payday_day: int, reserve_uah: float) -> dict[str, Any]:
+    raw = _read_raw_store()
+    if "limits" not in raw:
+        raw["limits"] = load_limits()
+    cleaned = {
+        "paydayDay": max(1, min(31, int(payday_day))),
+        "reserveUah": max(0.0, float(reserve_uah)),
+    }
+    raw["budget"] = cleaned
+    _write_raw_store(raw)
     return cleaned
 
 

@@ -6,7 +6,14 @@ from typing import Any
 
 import httpx
 
-from app.analytics import KYIV_TZ, fmt_uah, start_of_day_ts, summarize_transactions
+from app.analytics import (
+    KYIV_TZ,
+    compute_budget_plan,
+    detect_subscriptions,
+    fmt_uah,
+    start_of_day_ts,
+    summarize_transactions,
+)
 from app.limits import WEEKDAY_LABELS, get_limit_for_dt
 from app.mcc import get_category
 from app.monobank import mono_client
@@ -26,6 +33,7 @@ def _main_keyboard() -> dict[str, Any]:
             [{"text": "🏦 Баланс"}, {"text": "📊 Сьогодні"}],
             [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
             [{"text": "🏆 Топ категорій"}, {"text": "🏪 Топ місць"}],
+            [{"text": "💰 Бюджет"}, {"text": "🔄 Підписки"}],
             [{"text": "🌐 Дашборд"}],
         ],
         "resize_keyboard": True,
@@ -114,6 +122,8 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         "🗓 30 днів": "/month",
         "🏆 топ категорій": "/top",
         "🏪 топ місць": "/merchants",
+        "💰 бюджет": "/budget",
+        "🔄 підписки": "/subs",
         "🌐 дашборд": "/dashboard",
     }
     cmd = button_aliases.get(text.lower(), text.split()[0].lower())
@@ -197,6 +207,33 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
 
         if not primary:
             await send_telegram_message(chat_id, "Не знайдено жодного рахунку Monobank.", reply_markup=kb)
+            return
+
+        if cmd == "/budget":
+            own_uah = (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0
+            plan = compute_budget_plan(own_uah)
+            await send_telegram_message(
+                chat_id,
+                f"💰 <b>Вільний бюджет до {plan['nextPaydayDate']}</b>\n\n"
+                f"💳 Власні кошти: <b>{own_uah:,.2f} ₴</b>\n"
+                f"🛡 Резерв: {plan['reserveUah']:,.0f} ₴\n"
+                f"📅 Днів до зарплати: <b>{plan['daysLeft']}</b>\n"
+                f"✨ Можна витрачати: <b>{plan['dailySafeUah']:,.2f} ₴ / день</b>",
+                reply_markup=kb,
+            )
+            return
+
+        if cmd == "/subs":
+            items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+            subs = detect_subscriptions(items)
+            lines = ["🔄 <b>Підписки та регулярні списання (30 днів)</b>\n"]
+            if not subs["items"]:
+                lines.append("Регулярних списань поки не знайдено.")
+            else:
+                for s in subs["items"]:
+                    lines.append(f"• {s['emoji']} {s['name']} — <b>{s['amountUah']:.2f} ₴</b> ({s['lastDate']})")
+                lines.append(f"\n📌 Разом/міс: <b>{subs['monthlyTotalUah']:.2f} ₴</b> (~{subs['yearlyTotalUah']:.0f} ₴/рік)")
+            await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
             return
 
         if cmd in ("/today", "/week", "/month", "/top", "/merchants"):

@@ -1,12 +1,19 @@
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
-from zoneinfo import ZoneInfo
 
-from app.limits import KYIV_TZ, WEEKDAY_KEYS, get_limit_for_dt, load_limits
+from app.limits import KYIV_TZ, WEEKDAY_KEYS, get_limit_for_dt, load_budget_settings, load_limits
 from app.mcc import get_category
+
+SUBSCRIPTION_MCCS = {4814, 4816, 4899, 5734, 5815, 5816, 5817, 5818}
+SUBSCRIPTION_KEYWORDS = (
+    "spotify", "netflix", "youtube", "apple", "icloud", "google", "openai",
+    "chatgpt", "patreon", "telegram", "megogo", "kyivstar", "vodafone",
+    "lifecell", "playstation", "xbox", "steam", "adobe", "notion", "figma",
+)
 
 
 def fmt_uah(kopecks: int) -> str:
@@ -116,7 +123,125 @@ def summarize_transactions(items: list[dict[str, Any]], days: int = 30) -> dict[
             "spentUah": today_spent,
             "limitUah": today_limit,
         },
+        "subscriptions": detect_subscriptions(items),
         "transactions": enriched,
+    }
+
+
+def detect_subscriptions(items: list[dict[str, Any]]) -> dict[str, Any]:
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for tx in items:
+        amount = int(tx.get("amount", 0))
+        if amount >= 0:
+            continue
+        desc = (tx.get("description") or "").strip()
+        mcc = int(tx.get("mcc", 0))
+        low = desc.lower()
+        is_known = (mcc in SUBSCRIPTION_MCCS) or any(k in low for k in SUBSCRIPTION_KEYWORDS)
+        grouped[desc].append({
+            "amount": abs(amount),
+            "time": int(tx.get("time", 0)),
+            "mcc": mcc,
+            "known": is_known,
+        })
+
+    subs: list[dict[str, Any]] = []
+    for desc, txs in grouped.items():
+        known = any(t["known"] for t in txs)
+        # Detect if known subscription service OR same amount repeats on different days
+        amounts = [t["amount"] for t in txs]
+        days_set = {datetime.fromtimestamp(t["time"], tz=KYIV_TZ).date() for t in txs}
+        repeated_same_amt = len(days_set) >= 2 and len(set(amounts)) == 1
+        if not (known or repeated_same_amt):
+            continue
+
+        latest = max(txs, key=lambda t: t["time"])
+        emoji, _ = get_category(latest["mcc"])
+        amt_uah = round(latest["amount"] / 100.0, 2)
+        dt = datetime.fromtimestamp(latest["time"], tz=KYIV_TZ)
+        subs.append({
+            "name": desc,
+            "emoji": emoji,
+            "amountUah": amt_uah,
+            "count": len(txs),
+            "lastDate": dt.strftime("%d.%m"),
+        })
+
+    subs.sort(key=lambda s: s["amountUah"], reverse=True)
+    monthly_total = round(sum(s["amountUah"] for s in subs), 2)
+    return {
+        "items": subs,
+        "monthlyTotalUah": monthly_total,
+        "yearlyTotalUah": round(monthly_total * 12, 2),
+    }
+
+
+def compute_budget_plan(own_funds_uah: float, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    cfg = settings or load_budget_settings()
+    payday_day = int(cfg["paydayDay"])
+    reserve_uah = float(cfg["reserveUah"])
+
+    now = datetime.now(KYIV_TZ).date()
+    last_day_this_month = calendar.monthrange(now.year, now.month)[1]
+    target_day = min(payday_day, last_day_this_month)
+    next_payday = now.replace(day=target_day)
+    if next_payday <= now:
+        next_month = now.month + 1 if now.month < 12 else 1
+        next_year = now.year if now.month < 12 else now.year + 1
+        last_day_next = calendar.monthrange(next_year, next_month)[1]
+        next_payday = now.replace(year=next_year, month=next_month, day=min(payday_day, last_day_next))
+
+    days_left = max(1, (next_payday - now).days)
+    available_uah = max(0.0, round(own_funds_uah - reserve_uah, 2))
+    daily_safe_uah = round(available_uah / days_left, 2)
+
+    return {
+        "paydayDay": payday_day,
+        "reserveUah": reserve_uah,
+        "nextPaydayDate": next_payday.strftime("%d.%m.%Y"),
+        "daysLeft": days_left,
+        "availableUah": available_uah,
+        "dailySafeUah": daily_safe_uah,
+    }
+
+
+def compute_comparison(
+    all_items: list[dict[str, Any]], days: int
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Filter current period items and compare spending against the previous period."""
+    if days == 0:
+        cur_start = start_of_day_ts(0)
+        prev_start = start_of_day_ts(1)
+        label = "учора"
+    elif days == 7:
+        cur_start = start_of_day_ts(7)
+        prev_start = start_of_day_ts(14)
+        label = "попередні 7 днів"
+    else:
+        # Within a 30-day statement window, compare last 15 days vs previous 15 days
+        cur_items = all_items
+        mid_ts = start_of_day_ts(15)
+        cur_half = sum(abs(int(t.get("amount", 0))) for t in all_items if int(t.get("amount", 0)) < 0 and int(t.get("time", 0)) >= mid_ts) / 100.0
+        prev_half = sum(abs(int(t.get("amount", 0))) for t in all_items if int(t.get("amount", 0)) < 0 and int(t.get("time", 0)) < mid_ts) / 100.0
+        diff_pct = round(((cur_half - prev_half) / prev_half) * 100, 1) if prev_half > 0 else None
+        return cur_items, {
+            "label": "попередні 15 днів",
+            "currentUah": round(cur_half, 2),
+            "previousUah": round(prev_half, 2),
+            "diffPct": diff_pct,
+        }
+
+    cur_items = [t for t in all_items if int(t.get("time", 0)) >= cur_start]
+    prev_items = [t for t in all_items if prev_start <= int(t.get("time", 0)) < cur_start]
+    cur_spent = sum(abs(int(t.get("amount", 0))) for t in cur_items if int(t.get("amount", 0)) < 0) / 100.0
+    prev_spent = sum(abs(int(t.get("amount", 0))) for t in prev_items if int(t.get("amount", 0)) < 0) / 100.0
+    diff_pct = round(((cur_spent - prev_spent) / prev_spent) * 100, 1) if prev_spent > 0 else None
+
+    return cur_items, {
+        "label": label,
+        "currentUah": round(cur_spent, 2),
+        "previousUah": round(prev_spent, 2),
+        "diffPct": diff_pct,
     }
 
 

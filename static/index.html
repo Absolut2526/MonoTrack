@@ -51,6 +51,7 @@
         <span class="card-label">Витрачено за період</span>
         <div id="spent-val" class="card-value spent">— ₴</div>
         <span id="tx-count-val" class="card-sub">Операцій: —</span>
+        <span id="spent-diff" class="diff-badge hidden"></span>
       </div>
 
       <div class="card stat-card">
@@ -89,6 +90,48 @@
         <span class="card-sub">Червоний стовпчик = перевищено ліміт цього дня</span>
       </div>
       <div id="daily-chart" class="daily-chart">
+        <div class="empty-state">Завантаження...</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>💰 Вільний бюджет до зарплати</h3>
+        <button id="toggle-budget-btn" class="btn btn-outline">⚙️ Налаштувати</button>
+      </div>
+      <div class="budget-summary">
+        <div>
+          <div class="card-label">Можна витрачати на день</div>
+          <div id="budget-daily-val" class="card-value income">— ₴</div>
+        </div>
+        <div class="budget-meta">
+          <span id="budget-days-val">До —: — дн.</span>
+          <span id="budget-avail-val">Доступно: — ₴ (резерв: — ₴)</span>
+        </div>
+      </div>
+      <div id="budget-editor" class="limits-editor hidden">
+        <div class="limits-grid">
+          <div class="limit-field">
+            <label>День зарплати (1–31)</label>
+            <input id="budget-payday-input" type="number" min="1" max="31" value="5" />
+          </div>
+          <div class="limit-field">
+            <label>Резерв / відкласти (₴)</label>
+            <input id="budget-reserve-input" type="number" min="0" step="100" value="2000" />
+          </div>
+        </div>
+        <div class="limits-actions">
+          <button id="save-budget-btn" class="btn btn-primary">Зберегти бюджет</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>🔄 Підписки та регулярні списання</h3>
+        <span id="subs-total" class="card-sub">—</span>
+      </div>
+      <div id="subs-list" class="subs-list">
         <div class="empty-state">Завантаження...</div>
       </div>
     </section>

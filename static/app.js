@@ -90,6 +90,32 @@ async function loadDashboard(force = false) {
     const divisor = Math.max(1, currentDays || 1);
     document.getElementById("avg-val").textContent = `У середньому/день: ${fmtUah(s.spentUah / divisor)}`;
 
+    const diffEl = document.getElementById("spent-diff");
+    const cmp = s.comparison;
+    if (cmp && cmp.diffPct !== null && cmp.diffPct !== undefined) {
+      diffEl.classList.remove("hidden", "up", "down");
+      const isUp = cmp.diffPct > 0;
+      diffEl.classList.add(isUp ? "up" : "down");
+      const arrow = isUp ? "📈" : "📉";
+      const sign = isUp ? "+" : "";
+      diffEl.textContent = `${arrow} ${sign}${cmp.diffPct}% vs ${cmp.label}`;
+    } else {
+      diffEl.classList.add("hidden");
+    }
+
+    // Budget plan
+    if (data.budgetPlan) {
+      const bp = data.budgetPlan;
+      document.getElementById("budget-daily-val").textContent = `${fmtUah(bp.dailySafeUah)} / день`;
+      document.getElementById("budget-days-val").textContent = `До ${bp.nextPaydayDate}: ${bp.daysLeft} дн.`;
+      document.getElementById("budget-avail-val").textContent = `Вільно: ${fmtUah(bp.availableUah)} (резерв: ${fmtUah(bp.reserveUah)})`;
+      document.getElementById("budget-payday-input").value = bp.paydayDay;
+      document.getElementById("budget-reserve-input").value = bp.reserveUah;
+    }
+
+    // Subscriptions
+    renderSubscriptions(s.subscriptions);
+
     const jarsSec = document.getElementById("jars-section");
     if (data.jars && data.jars.length) {
       jarsSec.classList.remove("hidden");
@@ -160,6 +186,57 @@ async function loadDashboard(force = false) {
     showBanner(`Помилка мережі: ${err.message}`);
   }
 }
+
+function renderSubscriptions(subs) {
+  const listEl = document.getElementById("subs-list");
+  const totalEl = document.getElementById("subs-total");
+  if (!subs || !subs.items || !subs.items.length) {
+    totalEl.textContent = "0 ₴/міс";
+    listEl.innerHTML = `<div class="empty-state">Регулярних списань поки не знайдено.</div>`;
+    return;
+  }
+  totalEl.textContent = `${fmtUah(subs.monthlyTotalUah)}/міс · ~${fmtUah(subs.yearlyTotalUah)}/рік`;
+  listEl.innerHTML = subs.items
+    .map(
+      (item) => `
+      <div class="sub-item">
+        <div>
+          <div class="tx-desc">${item.emoji} ${escapeHtml(item.name)}</div>
+          <div class="tx-meta">Останнє: ${item.lastDate} (${item.count}x)</div>
+        </div>
+        <div class="tx-amount neg">${fmtUah(item.amountUah)}</div>
+      </div>`
+    )
+    .join("");
+}
+
+document.getElementById("toggle-budget-btn").addEventListener("click", () => {
+  document.getElementById("budget-editor").classList.toggle("hidden");
+});
+
+document.getElementById("save-budget-btn").addEventListener("click", async () => {
+  const paydayDay = Number(document.getElementById("budget-payday-input").value || 5);
+  const reserveUah = Number(document.getElementById("budget-reserve-input").value || 0);
+  try {
+    const res = await fetch("/api/budget", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Dashboard-Key": getKey(),
+      },
+      body: JSON.stringify({ paydayDay, reserveUah }),
+    });
+    if (!res.ok) {
+      showBanner("Не вдалося зберегти бюджет");
+      return;
+    }
+    document.getElementById("budget-editor").classList.add("hidden");
+    showBanner("Налаштування бюджету збережено!", true);
+    await loadDashboard(false);
+  } catch (err) {
+    showBanner(`Помилка: ${err.message}`);
+  }
+});
 
 function renderDailyChart(daily) {
   const el = document.getElementById("daily-chart");
