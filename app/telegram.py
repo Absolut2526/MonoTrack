@@ -7,7 +7,7 @@ from typing import Any
 
 import httpx
 
-from app.ai_advisor import analyze_finances
+from app.ai_advisor import analyze_finances, suggest_meal
 from app.analytics import (
     KYIV_TZ,
     compute_budget_plan,
@@ -38,7 +38,8 @@ def _main_keyboard() -> dict[str, Any]:
             [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
             [{"text": "🏆 Топ категорій"}, {"text": "🏪 Топ місць"}],
             [{"text": "💰 Бюджет"}, {"text": "🔄 Підписки"}],
-            [{"text": "✨ ШІ-порада"}, {"text": "🌐 Дашборд"}],
+            [{"text": "🍔 Хочу поїсти"}, {"text": "✨ ШІ-порада"}],
+            [{"text": "🌐 Дашборд"}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
@@ -128,6 +129,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         "🏪 топ місць": "/merchants",
         "💰 бюджет": "/budget",
         "🔄 підписки": "/subs",
+        "🍔 хочу поїсти": "/eat",
         "✨ ші-порада": "/ai",
         "🌐 дашборд": "/dashboard",
     }
@@ -294,6 +296,38 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                     )
 
             await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
+            return
+
+        if cmd == "/eat":
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+            clean_items = filter_clean_transactions(raw_items, clean_only=True)
+            summary_30 = summarize_transactions(clean_items, days=30)
+
+            own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
+            plan = compute_budget_plan(own_uah)
+            today_info = summary_30["today"]
+            today_left = max(0.0, float(today_info["limitUah"]) - float(today_info["spentUah"])) if today_info["limitUah"] > 0 else own_uah
+            eat_budget = round(min(own_uah, max(today_left, plan["dailySafeUah"])), 2)
+
+            food_mccs = {5411, 5499, 5422, 5441, 5462, 5812, 5813, 5814}
+            food_places: list[str] = []
+            for tx in clean_items:
+                if int(tx.get("amount", 0)) < 0 and int(tx.get("mcc", 0)) in food_mccs:
+                    name = (tx.get("description") or "").strip()
+                    if name and name not in food_places:
+                        food_places.append(name)
+
+            now_hour = datetime.now(KYIV_TZ).hour
+            suggestions = await suggest_meal(eat_budget, own_uah, now_hour, food_places)
+
+            await send_telegram_message(
+                chat_id,
+                f"🍔 <b>Що поїсти зараз</b>\n"
+                f"💵 Бюджет на їжу: <b>~{eat_budget:.0f} ₴</b> "
+                f"(залишок ліміту сьогодні: {today_left:.0f} ₴, на картці: {own_uah:.0f} ₴)\n\n"
+                f"{html.escape(suggestions)}",
+                reply_markup=kb,
+            )
             return
 
         if cmd == "/ai" or not is_command:

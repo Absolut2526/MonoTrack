@@ -178,3 +178,80 @@ async def analyze_finances(
     if not text:
         raise RuntimeError("Порожня відповідь від Gemini.")
     return text
+
+
+async def suggest_meal(
+    eat_budget_uah: float,
+    own_funds_uah: float,
+    hour: int,
+    food_places: list[str],
+) -> str:
+    if hour < 11:
+        time_of_day = "ранок / сніданок"
+    elif hour < 16:
+        time_of_day = "день / обід"
+    elif hour < 22:
+        time_of_day = "вечір / вечеря"
+    else:
+        time_of_day = "нічний перекус"
+
+    places_str = ", ".join(food_places[:6]) if food_places else "АТБ, Близенько, фастфуд"
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+
+    if api_key:
+        prompt = (
+            "Ти — дружній помічник студента в Telegram-боті MonoTrack.\n"
+            f"Зараз: {time_of_day}.\n"
+            f"Доступний бюджет на їжу зараз: {eat_budget_uah:.0f} ₴ (всього на картці {own_funds_uah:.0f} ₴).\n"
+            f"Місця, де студент зазвичай купує їжу: {places_str}.\n\n"
+            "Запропонуй 3-4 конкретні, реалістичні варіанти поїсти (від економного до ситного), "
+            "які реально вкладаються у цей бюджет в Україні. Для кожного вкажи приблизну ціну в ₴. "
+            "Пиши коротко, живо, українською мовою."
+        )
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                candidates_models = await _get_candidate_models(client, api_key)
+                for model_name in candidates_models:
+                    resp = await client.post(
+                        f"{GEMINI_BASE}/{model_name}:generateContent?key={api_key}",
+                        json={
+                            "contents": [{"parts": [{"text": prompt}]}],
+                            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 450},
+                        },
+                    )
+                    if resp.status_code == 200:
+                        cands = resp.json().get("candidates", [])
+                        if cands:
+                            parts = cands[0].get("content", {}).get("parts", [])
+                            txt = "".join(p.get("text", "") for p in parts).strip()
+                            if txt:
+                                return txt
+                    if resp.status_code not in (400, 404):
+                        break
+        except Exception:
+            pass
+
+    # Built-in fallback if Gemini is not configured or unavailable
+    if eat_budget_uah < 60:
+        return (
+            "• Вівсянка/мівіна + банан або йогурт з АТБ/Близенько (~35–55 ₴)\n"
+            "• Булочка з випічкою + чай (~40–55 ₴)\n"
+            "• Краще перекусити вдома, щоб не залізти в мінус"
+        )
+    if eat_budget_uah < 150:
+        return (
+            "• Хот-дог або сендвіч + напій у Близенько/Сімі (~70–110 ₴)\n"
+            "• Крупа/макарони + куряче філе або сосиски з АТБ (~90–130 ₴)\n"
+            "• Пельмені або вареники з супермаркету (~80–120 ₴)"
+        )
+    if eat_budget_uah < 280:
+        return (
+            "• Шаурма / кебаб (наприклад, у KebabHouse) (~160–220 ₴)\n"
+            "• Повноцінний обід у їдальні або бізнес-ланч (~150–230 ₴)\n"
+            "• Продукти в АТБ на 2 дні (крупа + курка + овочі) (~200–260 ₴)"
+        )
+    return (
+        "• Ситний кебаб/бургер + напій (~220–300 ₴)\n"
+        "• Піца або суші-сет по акції (~250–350 ₴)\n"
+        "• Закупка в АТБ/Близенько на кілька днів (~250–350 ₴)"
+    )
