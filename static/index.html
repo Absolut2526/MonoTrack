@@ -50,6 +50,22 @@
         <span id="own-funds-val" class="card-sub">Власні кошти: —</span>
       </div>
 
+      <div class="card stat-card cash-card">
+        <span class="card-label">💵 Налік (готівка)</span>
+        <div id="cash-val" class="card-value">0,00 ₴</div>
+        <div class="cash-controls">
+          <button class="btn-chip" data-cash-delta="-100">-100</button>
+          <button class="btn-chip" data-cash-delta="-50">-50</button>
+          <button class="btn-chip" data-cash-delta="50">+50</button>
+          <button class="btn-chip" data-cash-delta="100">+100</button>
+        </div>
+        <div class="cash-custom">
+          <input id="cash-custom-input" type="number" step="1" placeholder="Сума (напр. 250)" />
+          <button id="cash-add-btn" class="btn-chip">+</button>
+          <button id="cash-sub-btn" class="btn-chip">-</button>
+        </div>
+      </div>
+
       <div class="card stat-card">
         <span class="card-label">Витрачено за період</span>
         <div id="spent-val" class="card-value spent">— ₴</div>

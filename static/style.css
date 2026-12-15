@@ -699,8 +699,48 @@ body {
   white-space: pre-wrap;
 }
 
+.cash-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cash-custom {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.cash-custom input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 13px;
+  outline: none;
+}
+
+.btn-chip {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 5px 9px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-chip:hover {
+  background: var(--bg-hover);
+}
+
 @media (max-width: 640px) {
-  .ai-input {
+  .ai-input,
+  .cash-custom input {
     font-size: 16px;
   }
 }

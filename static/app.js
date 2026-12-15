@@ -84,6 +84,9 @@ async function loadDashboard(force = false) {
       const own = mainAcc.balanceUah - mainAcc.creditLimitUah;
       document.getElementById("own-funds-val").textContent = `Власні кошти: ${fmtUah(own)}`;
     }
+    if (data.cashUah !== undefined) {
+      document.getElementById("cash-val").textContent = fmtUah(data.cashUah);
+    }
 
     const s = data.summary;
     document.getElementById("spent-val").textContent = fmtUah(s.spentUah);
@@ -376,6 +379,45 @@ document.getElementById("save-limits-btn").addEventListener("click", async () =>
     await loadDashboard(false);
   } catch (err) {
     showBanner(`Помилка: ${err.message}`);
+  }
+});
+
+async function updateCash(delta) {
+  try {
+    const res = await fetch("/api/cash", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Dashboard-Key": getKey(),
+      },
+      body: JSON.stringify({ delta }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById("cash-val").textContent = fmtUah(data.cashUah);
+    }
+  } catch (err) {
+    showBanner(`Помилка: ${err.message}`);
+  }
+}
+
+document.querySelectorAll("[data-cash-delta]").forEach((btn) => {
+  btn.addEventListener("click", () => updateCash(Number(btn.dataset.cashDelta)));
+});
+
+document.getElementById("cash-add-btn").addEventListener("click", () => {
+  const v = Number(document.getElementById("cash-custom-input").value || 0);
+  if (v > 0) {
+    updateCash(v);
+    document.getElementById("cash-custom-input").value = "";
+  }
+});
+
+document.getElementById("cash-sub-btn").addEventListener("click", () => {
+  const v = Number(document.getElementById("cash-custom-input").value || 0);
+  if (v > 0) {
+    updateCash(-v);
+    document.getElementById("cash-custom-input").value = "";
   }
 });
 

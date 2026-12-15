@@ -119,3 +119,25 @@ def get_limit_for_dt(dt: datetime | None = None, limits: dict[str, float] | None
     lims = limits or load_limits()
     key = WEEKDAY_KEYS[target.weekday()]
     return key, lims.get(key, 0.0)
+
+
+def load_cash() -> float:
+    raw = _read_raw_store()
+    return max(0.0, round(float(raw.get("cashUah", 0.0)), 2))
+
+
+def adjust_cash(delta: float) -> float:
+    raw = _read_raw_store()
+    current = max(0.0, float(raw.get("cashUah", 0.0)))
+    updated = max(0.0, round(current + float(delta), 2))
+    raw["cashUah"] = updated
+    _write_raw_store(raw)
+    return updated
+
+
+def set_cash(amount: float) -> float:
+    raw = _read_raw_store()
+    updated = max(0.0, round(float(amount), 2))
+    raw["cashUah"] = updated
+    _write_raw_store(raw)
+    return updated

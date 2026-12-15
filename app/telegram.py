@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 from datetime import datetime
 from typing import Any
 
@@ -12,13 +13,19 @@ from app.analytics import (
     KYIV_TZ,
     compute_budget_plan,
     compute_comparison,
-    detect_subscriptions,
     filter_clean_transactions,
     fmt_uah,
     start_of_day_ts,
     summarize_transactions,
 )
-from app.limits import WEEKDAY_LABELS, get_limit_for_dt, save_budget_settings
+from app.limits import (
+    WEEKDAY_LABELS,
+    adjust_cash,
+    get_limit_for_dt,
+    load_cash,
+    save_budget_settings,
+    set_cash,
+)
 from app.mcc import get_category
 from app.monobank import mono_client
 
@@ -34,10 +41,8 @@ def _allowed_chat_id() -> str:
 def _main_keyboard() -> dict[str, Any]:
     return {
         "keyboard": [
-            [{"text": "🏦 Баланс"}, {"text": "📊 Сьогодні"}],
-            [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
-            [{"text": "🏆 Топ категорій"}, {"text": "🏪 Топ місць"}],
-            [{"text": "💰 Бюджет"}, {"text": "🔄 Підписки"}],
+            [{"text": "🏦 Баланс"}, {"text": "💵 Налік"}],
+            [{"text": "📊 Сьогодні"}, {"text": "💰 Бюджет"}],
             [{"text": "🍔 Хочу поїсти"}, {"text": "✨ ШІ-порада"}],
             [{"text": "🌐 Дашборд"}],
         ],
@@ -122,13 +127,9 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
 
     button_aliases = {
         "🏦 баланс": "/balance",
+        "💵 налік": "/cash",
         "📊 сьогодні": "/today",
-        "📅 7 днів": "/week",
-        "🗓 30 днів": "/month",
-        "🏆 топ категорій": "/top",
-        "🏪 топ місць": "/merchants",
         "💰 бюджет": "/budget",
-        "🔄 підписки": "/subs",
         "🍔 хочу поїсти": "/eat",
         "✨ ші-порада": "/ai",
         "🌐 дашборд": "/dashboard",
@@ -137,17 +138,65 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
     cmd = button_aliases.get(text.lower(), text.split()[0].lower())
     kb = _main_keyboard()
 
+    # Quick cash adjustment directly in chat: "+200", "-50", "=500"
+    if re.fullmatch(r"[+\-=]\s*\d+(?:[.,]\d+)?", text):
+        raw_num = text.replace(" ", "").replace(",", ".")
+        op = raw_num[0]
+        val = float(raw_num[1:])
+        if op == "=":
+            new_cash = set_cash(val)
+            msg_txt = f"💵 Налік встановлено: <b>{new_cash:,.2f} ₴</b>"
+        elif op == "+":
+            new_cash = adjust_cash(val)
+            msg_txt = f"💵 +{val:,.2f} ₴ → Налік: <b>{new_cash:,.2f} ₴</b>"
+        else:
+            new_cash = adjust_cash(-val)
+            msg_txt = f"💵 -{val:,.2f} ₴ → Налік: <b>{new_cash:,.2f} ₴</b>"
+        await send_telegram_message(chat_id, msg_txt, reply_markup=kb)
+        return
+
     if cmd in ("/start", "/help"):
         await send_telegram_message(
             chat_id,
             "<b>MonoTrack Bot</b> 🐾\n\n"
             "Користуйся кнопками внизу або командами:\n"
-            "/balance — баланс карток і банок\n"
+            "/balance — баланс картки та наліку\n"
+            "/cash — керування наліком (або пиши <code>+200</code> / <code>-50</code>)\n"
             "/today — витрати за сьогодні\n"
-            "/week — витрати за 7 днів\n"
-            "/month — витрати за 30 днів\n"
-            "/top — топ категорій за місяць\n"
-            "/id — показати твій Chat ID",
+            "/budget — тижневий бюджет до п'ятниці\n"
+            "/setbudget 1500 300 — задати бюджет на тиждень і ціль залишку\n"
+            "/eat — що поїсти на твій бюджет\n"
+            "/ai — ШІ-порада (або пиши будь-яке питання текстом)",
+            reply_markup=kb,
+        )
+        return
+
+    if cmd == "/cash":
+        parts = text.split(maxsplit=1)
+        if len(parts) == 2:
+            arg = parts[1].strip().replace(" ", "").replace(",", ".")
+            if re.fullmatch(r"[+\-=]?\d+(?:\.\d+)?", arg):
+                if arg.startswith("="):
+                    new_cash = set_cash(float(arg[1:]))
+                    await send_telegram_message(chat_id, f"💵 Налік встановлено: <b>{new_cash:,.2f} ₴</b>", reply_markup=kb)
+                    return
+                val = float(arg)
+                new_cash = adjust_cash(val)
+                sign = "+" if val >= 0 else ""
+                await send_telegram_message(
+                    chat_id,
+                    f"💵 {sign}{val:,.2f} ₴ → Налік: <b>{new_cash:,.2f} ₴</b>",
+                    reply_markup=kb,
+                )
+                return
+        cur_cash = load_cash()
+        await send_telegram_message(
+            chat_id,
+            f"💵 <b>Налік (готівка): {cur_cash:,.2f} ₴</b>\n\n"
+            "Щоб змінити, просто напиши в чат:\n"
+            "• <code>+200</code> — додати 200 ₴\n"
+            "• <code>-50</code> — відняти 50 ₴\n"
+            "• <code>=500</code> — встановити 500 ₴",
             reply_markup=kb,
         )
         return
@@ -227,14 +276,19 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         primary = mono_client.pick_primary_account(info)
 
         if cmd == "/balance":
-            lines = ["🏦 <b>Баланс Monobank</b>\n"]
+            lines = ["🏦 <b>Баланс</b>\n"]
+            total_own_uah = load_cash()
             for acc in info.get("accounts", []):
                 if acc.get("currencyCode") == 980:
                     bal = int(acc.get("balance", 0))
                     limit = int(acc.get("creditLimit", 0))
                     own = bal - limit
+                    if acc.get("type", "").lower() == "black":
+                        total_own_uah += own / 100.0
                     t = acc.get("type", "card").capitalize()
                     lines.append(f"• {t}: <b>{fmt_uah(bal)}</b> (власні: {fmt_uah(own)})")
+            lines.append(f"• 💵 Налік: <b>{load_cash():,.2f} ₴</b>")
+            lines.append(f"\n💼 Разом (Чорна + Налік): <b>{total_own_uah:,.2f} ₴</b>")
             jars = info.get("jars", [])
             if jars:
                 lines.append("\n🍯 <b>Банки:</b>")
@@ -272,69 +326,31 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             )
             return
 
-        if cmd == "/subs":
-            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(30))
+        if cmd == "/today":
+            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(0))
             items = filter_clean_transactions(raw_items, clean_only=True)
-            subs = detect_subscriptions(items)
-            lines = ["🔄 <b>Підписки та регулярні списання (30 днів)</b>\n"]
-            if not subs["items"]:
-                lines.append("Регулярних списань поки не знайдено.")
-            else:
-                for s in subs["items"]:
-                    lines.append(f"• {s['emoji']} {s['name']} — <b>{s['amountUah']:.2f} ₴</b> ({s['lastDate']})")
-                lines.append(f"\n📌 Разом/міс: <b>{subs['monthlyTotalUah']:.2f} ₴</b> (~{subs['yearlyTotalUah']:.0f} ₴/рік)")
-            await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
-            return
-
-        if cmd in ("/today", "/week", "/month", "/top", "/merchants"):
-            days = 0 if cmd == "/today" else (7 if cmd == "/week" else 30)
-            label = "сьогодні" if cmd == "/today" else ("7 днів" if cmd == "/week" else "30 днів")
-            raw_items = await mono_client.get_statement(primary["id"], start_of_day_ts(days))
-            items = filter_clean_transactions(raw_items, clean_only=True)
-            summary = summarize_transactions(items, days=days)
+            summary = summarize_transactions(items, days=0)
             card_type = primary.get("type", "card").capitalize()
             pans = primary.get("maskedPan", [])
             pan_suffix = f" ({pans[0][-5:]})" if pans else ""
 
-            if cmd == "/merchants":
-                lines = [
-                    f"🏪 <b>Топ місць за {label}</b>",
-                    f"💳 Картка: {card_type}{pan_suffix}\n",
-                ]
-                for idx, m in enumerate(summary["merchants"][:10], start=1):
-                    lines.append(
-                        f"{idx}. {m['emoji']} {m['name']} — <b>{fmt_uah(m['amount'])}</b> ({m['count']}x)"
-                    )
-                if not summary["merchants"]:
-                    lines.append("Витрат за цей період немає.")
-                await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
-                return
-
             lines = [
-                f"📊 <b>Витрати за {label}</b>",
+                "📊 <b>Витрати за сьогодні</b>",
                 f"💳 Картка: {card_type}{pan_suffix}\n",
                 f"💸 Витрачено: <b>{fmt_uah(summary['spentKopecks'])}</b>",
                 f"💰 Надходження: <b>{fmt_uah(summary['incomeKopecks'])}</b>",
                 f"🧾 Операцій: {summary['txCount']}",
             ]
 
-            if cmd == "/today":
-                wd_key, limit_uah = get_limit_for_dt()
-                if limit_uah > 0:
-                    spent_uah = summary["spentUah"]
-                    left_uah = limit_uah - spent_uah
-                    wd_label = WEEKDAY_LABELS.get(wd_key, wd_key)
-                    if left_uah >= 0:
-                        lines.append(f"🎯 Ліміт ({wd_label}): {limit_uah:.0f} ₴ (залишилось {left_uah:.0f} ₴)")
-                    else:
-                        lines.append(f"🚨 <b>Перевищено ліміт ({wd_label})</b> на {abs(left_uah):.0f} ₴!")
-
-            if summary["categories"]:
-                lines.append("\n<b>Топ категорій:</b>")
-                for cat in summary["categories"][:6]:
-                    lines.append(
-                        f"{cat['emoji']} {cat['category']}: <b>{fmt_uah(cat['amount'])}</b> ({cat['percent']}%)"
-                    )
+            wd_key, limit_uah = get_limit_for_dt()
+            if limit_uah > 0:
+                spent_uah = summary["spentUah"]
+                left_uah = limit_uah - spent_uah
+                wd_label = WEEKDAY_LABELS.get(wd_key, wd_key)
+                if left_uah >= 0:
+                    lines.append(f"🎯 Ліміт ({wd_label}): {limit_uah:.0f} ₴ (залишилось {left_uah:.0f} ₴)")
+                else:
+                    lines.append(f"🚨 <b>Перевищено ліміт ({wd_label})</b> на {abs(left_uah):.0f} ₴!")
 
             await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
             return
@@ -345,10 +361,12 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             summary_30 = summarize_transactions(clean_items, days=30)
 
             own_uah = max(0.0, (int(primary.get("balance", 0)) - int(primary.get("creditLimit", 0))) / 100.0)
-            plan = compute_budget_plan(own_uah, clean_items=clean_items)
+            cash_uah = load_cash()
+            total_avail_uah = own_uah + cash_uah
+            plan = compute_budget_plan(total_avail_uah, clean_items=clean_items)
             today_info = summary_30["today"]
-            today_left = max(0.0, float(today_info["limitUah"]) - float(today_info["spentUah"])) if today_info["limitUah"] > 0 else own_uah
-            eat_budget = round(min(own_uah, max(today_left, plan["dailySafeUah"])), 2)
+            today_left = max(0.0, float(today_info["limitUah"]) - float(today_info["spentUah"])) if today_info["limitUah"] > 0 else total_avail_uah
+            eat_budget = round(min(total_avail_uah, max(today_left, plan["dailySafeUah"])), 2)
 
             food_mccs = {5411, 5499, 5422, 5441, 5462, 5812, 5813, 5814}
             food_places: list[str] = []
@@ -359,13 +377,13 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                         food_places.append(name)
 
             now_hour = datetime.now(KYIV_TZ).hour
-            suggestions = await suggest_meal(eat_budget, own_uah, now_hour, food_places)
+            suggestions = await suggest_meal(eat_budget, total_avail_uah, now_hour, food_places)
 
             await send_telegram_message(
                 chat_id,
                 f"🍔 <b>Що поїсти зараз</b>\n"
                 f"💵 Бюджет на їжу: <b>~{eat_budget:.0f} ₴</b> "
-                f"(залишок ліміту сьогодні: {today_left:.0f} ₴, на картці: {own_uah:.0f} ₴)\n\n"
+                f"(картка: {own_uah:.0f} ₴, налік: {cash_uah:.0f} ₴)\n\n"
                 f"{html.escape(suggestions)}",
                 reply_markup=kb,
             )

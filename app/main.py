@@ -19,10 +19,13 @@ from app.analytics import (
 )
 from app.limits import (
     WEEKDAY_LABELS,
+    adjust_cash,
     load_budget_settings,
+    load_cash,
     load_limits,
     save_budget_settings,
     save_limits,
+    set_cash,
 )
 from app.monobank import mono_client
 from app.telegram import (
@@ -120,6 +123,7 @@ async def get_dashboard(
             "limits": load_limits(),
             "weekdayLabels": WEEKDAY_LABELS,
             "budgetPlan": budget_plan,
+            "cashUah": load_cash(),
             "aiConfigured": has_ai_key(),
             "summary": summary,
         })
@@ -166,6 +170,26 @@ async def update_budget(
         end_weekday=str(payload.get("endWeekday", "fri")),
     )
     return JSONResponse({"ok": True, "budget": saved})
+
+
+@app.get("/api/cash")
+async def get_cash(x_dashboard_key: str | None = Header(default=None)) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    return JSONResponse({"cashUah": load_cash()})
+
+
+@app.post("/api/cash")
+async def update_cash(
+    request: Request,
+    x_dashboard_key: str | None = Header(default=None),
+) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    payload: dict[str, Any] = await request.json()
+    if "set" in payload:
+        cash = set_cash(float(payload["set"]))
+    else:
+        cash = adjust_cash(float(payload.get("delta", 0)))
+    return JSONResponse({"ok": True, "cashUah": cash})
 
 
 @app.post("/api/ai-analyze")
