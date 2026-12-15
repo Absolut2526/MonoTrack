@@ -60,6 +60,39 @@
       </div>
     </section>
 
+    <section class="card limit-card">
+      <div class="card-header">
+        <h3>🎯 Денний ліміт сьогодні (<span id="today-wd-label">—</span>)</h3>
+        <button id="toggle-limits-btn" class="btn btn-outline">⚙️ Ліміти по днях</button>
+      </div>
+      <div class="limit-progress-wrap">
+        <div class="limit-meta">
+          <span id="today-limit-text">Завантаження...</span>
+          <span id="today-limit-pct">0%</span>
+        </div>
+        <div class="limit-bar-bg">
+          <div id="today-limit-bar" class="limit-bar-fill" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div id="limits-editor" class="limits-editor hidden">
+        <div id="limits-inputs" class="limits-grid"></div>
+        <div class="limits-actions">
+          <button id="save-limits-btn" class="btn btn-primary">Зберегти ліміти</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>📈 Витрати по днях</h3>
+        <span class="card-sub">Червоний стовпчик = перевищено ліміт цього дня</span>
+      </div>
+      <div id="daily-chart" class="daily-chart">
+        <div class="empty-state">Завантаження...</div>
+      </div>
+    </section>
+
     <section id="jars-section" class="card hidden">
       <div class="card-header">
         <h3>🍯 Мої банки</h3>
@@ -79,14 +112,23 @@
 
       <section class="card">
         <div class="card-header">
-          <h3>🧾 Останні операції</h3>
-          <input id="search-input" class="search-input" type="text" placeholder="Пошук..." />
+          <h3>🏪 Топ місць</h3>
         </div>
-        <div id="tx-list" class="tx-list">
+        <div id="merchants-list" class="categories-list">
           <div class="empty-state">Завантаження...</div>
         </div>
       </section>
     </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h3>🧾 Останні операції</h3>
+        <input id="search-input" class="search-input" type="text" placeholder="Пошук..." />
+      </div>
+      <div id="tx-list" class="tx-list">
+        <div class="empty-state">Завантаження...</div>
+      </div>
+    </section>
   </main>
 
   <script src="/static/app.js"></script>

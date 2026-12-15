@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.analytics import start_of_day_ts, summarize_transactions
+from app.limits import WEEKDAY_LABELS, load_limits, save_limits
 from app.monobank import mono_client
 from app.telegram import (
     format_live_tx_message,
@@ -69,7 +70,7 @@ async def get_dashboard(
             raise HTTPException(status_code=404, detail="Рахунки Monobank не знайдено.")
 
         items = await mono_client.get_statement(primary["id"], start_of_day_ts(days), force=force)
-        summary = summarize_transactions(items)
+        summary = summarize_transactions(items, days=days)
 
         accounts = [
             {
@@ -96,12 +97,31 @@ async def get_dashboard(
             "days": days,
             "accounts": accounts,
             "jars": jars,
+            "limits": load_limits(),
+            "weekdayLabels": WEEKDAY_LABELS,
             "summary": summary,
         })
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Помилка Monobank API: {exc}") from exc
+
+
+@app.get("/api/limits")
+async def get_limits(x_dashboard_key: str | None = Header(default=None)) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    return JSONResponse({"limits": load_limits(), "weekdayLabels": WEEKDAY_LABELS})
+
+
+@app.post("/api/limits")
+async def update_limits(
+    request: Request,
+    x_dashboard_key: str | None = Header(default=None),
+) -> JSONResponse:
+    _check_dashboard_auth(x_dashboard_key)
+    payload: dict[str, Any] = await request.json()
+    saved = save_limits(payload.get("limits", payload))
+    return JSONResponse({"ok": True, "limits": saved})
 
 
 @app.get("/webhook/monobank")

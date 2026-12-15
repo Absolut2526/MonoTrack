@@ -1,5 +1,9 @@
 let currentDays = 30;
 let allTransactions = [];
+let currentLimits = {};
+let weekdayLabels = {
+  mon: "Пн", tue: "Вт", wed: "Ср", thu: "Чт", fri: "Пт", sat: "Сб", sun: "Нд"
+};
 
 const fmtUah = (val) =>
   Number(val || 0).toLocaleString("uk-UA", {
@@ -124,10 +128,132 @@ async function loadDashboard(force = false) {
 
     allTransactions = s.transactions || [];
     renderTransactions(allTransactions);
+
+    // Daily limit today
+    if (data.limits) currentLimits = data.limits;
+    if (data.weekdayLabels) weekdayLabels = data.weekdayLabels;
+    renderLimitsEditor();
+
+    const t = s.today || { weekday: "mon", spentUah: 0, limitUah: 0 };
+    document.getElementById("today-wd-label").textContent = weekdayLabels[t.weekday] || t.weekday;
+    const lim = Number(t.limitUah || 0);
+    const spentToday = Number(t.spentUah || 0);
+    const pct = lim > 0 ? Math.round((spentToday / lim) * 100) : 0;
+    const bar = document.getElementById("today-limit-bar");
+    bar.style.width = `${Math.min(100, pct)}%`;
+    bar.classList.remove("warn", "over");
+    if (lim > 0 && spentToday > lim) bar.classList.add("over");
+    else if (lim > 0 && pct >= 80) bar.classList.add("warn");
+
+    document.getElementById("today-limit-pct").textContent = lim > 0 ? `${pct}%` : "Без ліміту";
+    document.getElementById("today-limit-text").textContent =
+      lim > 0
+        ? `Витрачено ${fmtUah(spentToday)} з ${fmtUah(lim)}`
+        : `Витрачено ${fmtUah(spentToday)} (ліміт не задано)`;
+
+    // Daily chart
+    renderDailyChart(s.daily || []);
+
+    // Top merchants
+    renderMerchants(s.merchants || []);
   } catch (err) {
     showBanner(`Помилка мережі: ${err.message}`);
   }
 }
+
+function renderDailyChart(daily) {
+  const el = document.getElementById("daily-chart");
+  if (!daily.length) {
+    el.innerHTML = `<div class="empty-state">Немає даних для графіка.</div>`;
+    return;
+  }
+  const maxVal = Math.max(100, ...daily.map((d) => d.spentUah));
+  el.innerHTML = daily
+    .map((d) => {
+      const h = Math.max(3, Math.round((d.spentUah / maxVal) * 100));
+      const isOver = d.limitUah > 0 && d.spentUah > d.limitUah;
+      const wd = weekdayLabels[d.weekday] || "";
+      const title = `${d.label} (${wd}): ${fmtUah(d.spentUah)} / ліміт ${fmtUah(d.limitUah)}`;
+      return `
+        <div class="day-col" title="${title}">
+          <div class="day-bar-wrap">
+            <div class="day-bar ${isOver ? "over" : ""}" style="height: ${h}%"></div>
+          </div>
+          <div class="day-label">${d.label}</div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderMerchants(merchants) {
+  const el = document.getElementById("merchants-list");
+  if (!merchants.length) {
+    el.innerHTML = `<div class="empty-state">Покупок за цей період немає.</div>`;
+    return;
+  }
+  const maxAmt = Math.max(1, merchants[0].amountUah);
+  el.innerHTML = merchants
+    .map((m) => {
+      const pct = Math.round((m.amountUah / maxAmt) * 100);
+      return `
+        <div class="cat-row">
+          <div class="cat-top">
+            <span>${m.emoji} ${escapeHtml(m.name)} (${m.count}x)</span>
+            <span><strong>${fmtUah(m.amountUah)}</strong></span>
+          </div>
+          <div class="cat-bar-bg">
+            <div class="cat-bar-fill" style="width: ${pct}%"></div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function renderLimitsEditor() {
+  const keys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  document.getElementById("limits-inputs").innerHTML = keys
+    .map(
+      (k) => `
+      <div class="limit-field">
+        <label>${weekdayLabels[k] || k} (₴)</label>
+        <input type="number" min="0" step="50" data-wd="${k}" value="${currentLimits[k] ?? 0}" />
+      </div>
+    `
+    )
+    .join("");
+}
+
+document.getElementById("toggle-limits-btn").addEventListener("click", () => {
+  document.getElementById("limits-editor").classList.toggle("hidden");
+});
+
+document.getElementById("save-limits-btn").addEventListener("click", async () => {
+  const updated = {};
+  document.querySelectorAll("#limits-inputs input").forEach((inp) => {
+    updated[inp.dataset.wd] = Number(inp.value || 0);
+  });
+  try {
+    const res = await fetch("/api/limits", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Dashboard-Key": getKey(),
+      },
+      body: JSON.stringify({ limits: updated }),
+    });
+    if (!res.ok) {
+      showBanner("Не вдалося зберегти ліміти");
+      return;
+    }
+    document.getElementById("limits-editor").classList.add("hidden");
+    showBanner("Ліміти по днях збережено!", true);
+    await loadDashboard(false);
+  } catch (err) {
+    showBanner(`Помилка: ${err.message}`);
+  }
+});
 
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {

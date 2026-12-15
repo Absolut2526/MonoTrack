@@ -7,6 +7,7 @@ from typing import Any
 import httpx
 
 from app.analytics import KYIV_TZ, fmt_uah, start_of_day_ts, summarize_transactions
+from app.limits import WEEKDAY_LABELS, get_limit_for_dt
 from app.mcc import get_category
 from app.monobank import mono_client
 
@@ -24,7 +25,8 @@ def _main_keyboard() -> dict[str, Any]:
         "keyboard": [
             [{"text": "🏦 Баланс"}, {"text": "📊 Сьогодні"}],
             [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
-            [{"text": "🏆 Топ категорій"}, {"text": "🌐 Дашборд"}],
+            [{"text": "🏆 Топ категорій"}, {"text": "🏪 Топ місць"}],
+            [{"text": "🌐 Дашборд"}],
         ],
         "resize_keyboard": True,
         "is_persistent": True,
@@ -111,6 +113,7 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         "📅 7 днів": "/week",
         "🗓 30 днів": "/month",
         "🏆 топ категорій": "/top",
+        "🏪 топ місць": "/merchants",
         "🌐 дашборд": "/dashboard",
     }
     cmd = button_aliases.get(text.lower(), text.split()[0].lower())
@@ -196,14 +199,28 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             await send_telegram_message(chat_id, "Не знайдено жодного рахунку Monobank.", reply_markup=kb)
             return
 
-        if cmd in ("/today", "/week", "/month", "/top"):
+        if cmd in ("/today", "/week", "/month", "/top", "/merchants"):
             days = 0 if cmd == "/today" else (7 if cmd == "/week" else 30)
             label = "сьогодні" if cmd == "/today" else ("7 днів" if cmd == "/week" else "30 днів")
             items = await mono_client.get_statement(primary["id"], start_of_day_ts(days))
-            summary = summarize_transactions(items)
+            summary = summarize_transactions(items, days=days)
             card_type = primary.get("type", "card").capitalize()
             pans = primary.get("maskedPan", [])
             pan_suffix = f" ({pans[0][-5:]})" if pans else ""
+
+            if cmd == "/merchants":
+                lines = [
+                    f"🏪 <b>Топ місць за {label}</b>",
+                    f"💳 Картка: {card_type}{pan_suffix}\n",
+                ]
+                for idx, m in enumerate(summary["merchants"][:10], start=1):
+                    lines.append(
+                        f"{idx}. {m['emoji']} {m['name']} — <b>{fmt_uah(m['amount'])}</b> ({m['count']}x)"
+                    )
+                if not summary["merchants"]:
+                    lines.append("Витрат за цей період немає.")
+                await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
+                return
 
             lines = [
                 f"📊 <b>Витрати за {label}</b>",
@@ -212,6 +229,17 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                 f"💰 Надходження: <b>{fmt_uah(summary['incomeKopecks'])}</b>",
                 f"🧾 Операцій: {summary['txCount']}",
             ]
+
+            if cmd == "/today":
+                wd_key, limit_uah = get_limit_for_dt()
+                if limit_uah > 0:
+                    spent_uah = summary["spentUah"]
+                    left_uah = limit_uah - spent_uah
+                    wd_label = WEEKDAY_LABELS.get(wd_key, wd_key)
+                    if left_uah >= 0:
+                        lines.append(f"🎯 Ліміт ({wd_label}): {limit_uah:.0f} ₴ (залишилось {left_uah:.0f} ₴)")
+                    else:
+                        lines.append(f"🚨 <b>Перевищено ліміт ({wd_label})</b> на {abs(left_uah):.0f} ₴!")
 
             if summary["categories"]:
                 lines.append("\n<b>Топ категорій:</b>")

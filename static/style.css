@@ -392,3 +392,126 @@ body {
   color: var(--coral);
   font-size: 12.5px;
 }
+
+.limit-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.limit-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+
+.limit-bar-bg {
+  height: 10px;
+  background: var(--bg);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.limit-bar-fill {
+  height: 100%;
+  background: var(--emerald);
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.limit-bar-fill.warn {
+  background: #f59f00;
+}
+
+.limit-bar-fill.over {
+  background: var(--coral);
+}
+
+.limits-editor {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.limits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 10px;
+}
+
+.limit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.limit-field label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.limit-field input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 7px 9px;
+  font-size: 13px;
+  outline: none;
+}
+
+.limits-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.daily-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 170px;
+  padding-top: 18px;
+  overflow-x: auto;
+}
+
+.day-col {
+  flex: 1;
+  min-width: 24px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.day-bar-wrap {
+  width: 100%;
+  max-width: 30px;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.day-bar {
+  width: 100%;
+  background: linear-gradient(180deg, #4dabf7, #1c7ed6);
+  border-radius: 6px 6px 2px 2px;
+  min-height: 4px;
+  transition: height 0.25s ease;
+}
+
+.day-bar.over {
+  background: linear-gradient(180deg, #ff6b6b, #fa5252);
+}
+
+.day-label {
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
