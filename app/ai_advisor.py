@@ -5,12 +5,40 @@ from typing import Any
 
 import httpx
 
-GEMINI_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-2.0-flash-lite",
-    "gemini-1.5-flash",
-]
+GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_cached_model: str | None = None
+
+
+async def _pick_model(client: httpx.AsyncClient, api_key: str) -> str:
+    global _cached_model
+    if _cached_model:
+        return _cached_model
+
+    resp = await client.get(f"{GEMINI_BASE}/models?key={api_key}")
+    if resp.status_code != 200:
+        try:
+            err_msg = resp.json().get("error", {}).get("message", f"HTTP {resp.status_code}")
+        except Exception:
+            err_msg = f"HTTP {resp.status_code}"
+        raise RuntimeError(f"Gemini ListModels ({resp.status_code}): {err_msg}")
+
+    models = resp.json().get("models", [])
+    supported = [
+        m.get("name", "")
+        for m in models
+        if "generateContent" in m.get("supportedGenerationMethods", [])
+    ]
+    if not supported:
+        raise RuntimeError("Для цього GEMINI_API_KEY не знайдено жодної моделі з generateContent.")
+
+    # Prefer flash models first
+    for name in supported:
+        if "flash" in name.lower():
+            _cached_model = name
+            return name
+
+    _cached_model = supported[0]
+    return _cached_model
 
 
 def has_ai_key() -> bool:
@@ -98,31 +126,22 @@ async def analyze_finances(
         f"{task}"
     )
 
-    data: dict[str, Any] | None = None
-    last_err = "Невідома помилка Gemini API"
     async with httpx.AsyncClient(timeout=25.0) as client:
-        for model in GEMINI_MODELS:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-            resp = await client.post(
-                f"{url}?key={api_key}",
-                json={
-                    "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
-                },
-            )
-            if resp.status_code == 200:
-                data = resp.json()
-                break
+        model_name = await _pick_model(client, api_key)
+        resp = await client.post(
+            f"{GEMINI_BASE}/{model_name}:generateContent?key={api_key}",
+            json={
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
+            },
+        )
+        if resp.status_code != 200:
             try:
-                err_msg = resp.json().get("error", {}).get("message", resp.text)
+                err_msg = resp.json().get("error", {}).get("message", f"HTTP {resp.status_code}")
             except Exception:
                 err_msg = f"HTTP {resp.status_code}"
-            last_err = f"Gemini ({model}): {resp.status_code} — {err_msg}"
-            if resp.status_code != 404:
-                break
-
-    if data is None:
-        raise RuntimeError(last_err)
+            raise RuntimeError(f"Gemini ({model_name}): {resp.status_code} — {err_msg}")
+        data = resp.json()
 
     candidates = data.get("candidates", [])
     if not candidates:
