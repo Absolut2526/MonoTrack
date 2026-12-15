@@ -9,10 +9,9 @@ GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
 _cached_model: str | None = None
 
 
-async def _pick_model(client: httpx.AsyncClient, api_key: str) -> str:
-    global _cached_model
+async def _get_candidate_models(client: httpx.AsyncClient, api_key: str) -> list[str]:
     if _cached_model:
-        return _cached_model
+        return [_cached_model]
 
     resp = await client.get(f"{GEMINI_BASE}/models?key={api_key}")
     if resp.status_code != 200:
@@ -31,26 +30,29 @@ async def _pick_model(client: httpx.AsyncClient, api_key: str) -> str:
     if not supported:
         raise RuntimeError("Для цього GEMINI_API_KEY не знайдено жодної моделі з generateContent.")
 
-    # Exclude audio/tts/image/embedding-only models
     excluded = ("tts", "audio", "image", "embedding", "aqa", "robotics", "computer-use")
     text_models = [
         name for name in supported
         if not any(tag in name.lower() for tag in excluded)
     ] or supported
 
-    # Prefer standard flash text models first
-    for preferred in ("models/gemini-2.5-flash", "models/gemini-2.0-flash", "models/gemini-1.5-flash"):
-        if preferred in text_models:
-            _cached_model = preferred
-            return preferred
-
-    for name in text_models:
-        if "flash" in name.lower():
-            _cached_model = name
-            return name
-
-    _cached_model = text_models[0]
-    return _cached_model
+    # Sort newest flash models first, with explicit preference for 3.5 / 3.x
+    preferred_order = [
+        "models/gemini-3.5-flash-lite",
+        "models/gemini-3.5-flash",
+        "models/gemini-3-flash-lite",
+        "models/gemini-3-flash",
+        "models/gemini-2.5-flash-lite",
+        "models/gemini-2.5-flash",
+        "models/gemini-2.0-flash",
+    ]
+    ordered: list[str] = [m for m in preferred_order if m in text_models]
+    flash_rest = sorted(
+        [m for m in text_models if "flash" in m.lower() and m not in ordered],
+        reverse=True,
+    )
+    other_rest = [m for m in text_models if m not in ordered and m not in flash_rest]
+    return ordered + flash_rest + other_rest
 
 
 def has_ai_key() -> bool:
@@ -138,22 +140,35 @@ async def analyze_finances(
         f"{task}"
     )
 
+    global _cached_model
+    data: dict[str, Any] | None = None
+    last_err = "Невідома помилка Gemini API"
+
     async with httpx.AsyncClient(timeout=25.0) as client:
-        model_name = await _pick_model(client, api_key)
-        resp = await client.post(
-            f"{GEMINI_BASE}/{model_name}:generateContent?key={api_key}",
-            json={
-                "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
-            },
-        )
-        if resp.status_code != 200:
+        candidates_models = await _get_candidate_models(client, api_key)
+        for model_name in candidates_models:
+            resp = await client.post(
+                f"{GEMINI_BASE}/{model_name}:generateContent?key={api_key}",
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.6, "maxOutputTokens": 700},
+                },
+            )
+            if resp.status_code == 200:
+                _cached_model = model_name
+                data = resp.json()
+                break
             try:
                 err_msg = resp.json().get("error", {}).get("message", f"HTTP {resp.status_code}")
             except Exception:
                 err_msg = f"HTTP {resp.status_code}"
-            raise RuntimeError(f"Gemini ({model_name}): {resp.status_code} — {err_msg}")
-        data = resp.json()
+            last_err = f"Gemini ({model_name}): {resp.status_code} — {err_msg}"
+            if resp.status_code not in (400, 404):
+                break
+
+    if data is None:
+        _cached_model = None
+        raise RuntimeError(last_err)
 
     candidates = data.get("candidates", [])
     if not candidates:
