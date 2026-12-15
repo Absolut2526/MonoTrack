@@ -150,6 +150,23 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             )
         return
 
+    if cmd == "/card":
+        parts = text.split(maxsplit=1)
+        if len(parts) < 2:
+            await send_telegram_message(
+                chat_id,
+                "Вкажи тип картки, наприклад:\n<code>/card black</code> або <code>/card white</code>",
+                reply_markup=kb,
+            )
+            return
+        mono_client.preferred_card_type = parts[1].strip().lower()
+        await send_telegram_message(
+            chat_id,
+            f"✅ Обрано картку: <b>{mono_client.preferred_card_type}</b>. Натисни 📊 Сьогодні.",
+            reply_markup=kb,
+        )
+        return
+
     if cmd == "/id":
         await send_telegram_message(chat_id, f"Твій Chat ID: <code>{chat_id}</code>", reply_markup=kb)
         return
@@ -184,9 +201,13 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
             label = "сьогодні" if cmd == "/today" else ("7 днів" if cmd == "/week" else "30 днів")
             items = await mono_client.get_statement(primary["id"], start_of_day_ts(days))
             summary = summarize_transactions(items)
+            card_type = primary.get("type", "card").capitalize()
+            pans = primary.get("maskedPan", [])
+            pan_suffix = f" ({pans[0][-5:]})" if pans else ""
 
             lines = [
-                f"📊 <b>Витрати за {label}</b>\n",
+                f"📊 <b>Витрати за {label}</b>",
+                f"💳 Картка: {card_type}{pan_suffix}\n",
                 f"💸 Витрачено: <b>{fmt_uah(summary['spentKopecks'])}</b>",
                 f"💰 Надходження: <b>{fmt_uah(summary['incomeKopecks'])}</b>",
                 f"🧾 Операцій: {summary['txCount']}",

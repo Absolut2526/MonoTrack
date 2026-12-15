@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.mcc import get_category
 
-KYIV_TZ = timezone(timedelta(hours=2))
+KYIV_TZ = ZoneInfo("Europe/Kyiv")
 
 
 def fmt_uah(kopecks: int) -> str:

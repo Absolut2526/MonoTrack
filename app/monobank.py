@@ -17,6 +17,7 @@ class MonobankClient:
     def __init__(self) -> None:
         self._client_info_cache: tuple[float, dict[str, Any]] | None = None
         self._statement_cache: dict[str, tuple[float, list[dict[str, Any]]]] = {}
+        self.preferred_card_type: str = os.getenv("MONO_CARD_TYPE", "").strip().lower()
 
     @property
     def token(self) -> str:
@@ -42,16 +43,20 @@ class MonobankClient:
             return data
 
     def pick_primary_account(self, client_info: dict[str, Any]) -> dict[str, Any] | None:
-        accounts = client_info.get("accounts", [])
+        accounts = [a for a in client_info.get("accounts", []) if a.get("currencyCode") == UAH_CURRENCY_CODE]
         if not accounts:
-            return None
-        # Prefer black/white UAH card first
-        for acc in accounts:
-            if acc.get("currencyCode") == UAH_CURRENCY_CODE and acc.get("type") in ("black", "white", "platinum"):
-                return acc
-        for acc in accounts:
-            if acc.get("currencyCode") == UAH_CURRENCY_CODE:
-                return acc
+            all_acc = client_info.get("accounts", [])
+            return all_acc[0] if all_acc else None
+
+        if self.preferred_card_type:
+            for acc in accounts:
+                if acc.get("type", "").lower() == self.preferred_card_type:
+                    return acc
+
+        for card_type in ("black", "white", "platinum", "iron"):
+            for acc in accounts:
+                if acc.get("type", "").lower() == card_type:
+                    return acc
         return accounts[0]
 
     async def get_statement(
