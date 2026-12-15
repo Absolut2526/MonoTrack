@@ -19,21 +19,37 @@ def _allowed_chat_id() -> str:
     return os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
 
-async def send_telegram_message(chat_id: str | int, text: str) -> None:
+def _main_keyboard() -> dict[str, Any]:
+    return {
+        "keyboard": [
+            [{"text": "🏦 Баланс"}, {"text": "📊 Сьогодні"}],
+            [{"text": "📅 7 днів"}, {"text": "🗓 30 днів"}],
+            [{"text": "🏆 Топ категорій"}, {"text": "🌐 Дашборд"}],
+        ],
+        "resize_keyboard": True,
+        "is_persistent": True,
+    }
+
+
+async def send_telegram_message(
+    chat_id: str | int,
+    text: str,
+    reply_markup: dict[str, Any] | None = None,
+) -> None:
     token = _bot_token()
     if not token or not chat_id:
         return
     url = f"https://api.telegram.org/bot{token}/sendMessage"
+    payload: dict[str, Any] = {
+        "chat_id": str(chat_id),
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if reply_markup is not None:
+        payload["reply_markup"] = reply_markup
     async with httpx.AsyncClient(timeout=15.0) as client:
-        await client.post(
-            url,
-            json={
-                "chat_id": str(chat_id),
-                "text": text,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
-        )
+        await client.post(url, json=payload)
 
 
 async def set_telegram_webhook(webhook_url: str) -> dict[str, Any]:
@@ -89,24 +105,53 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
         )
         return
 
-    cmd = text.split()[0].lower()
+    button_aliases = {
+        "🏦 баланс": "/balance",
+        "📊 сьогодні": "/today",
+        "📅 7 днів": "/week",
+        "🗓 30 днів": "/month",
+        "🏆 топ категорій": "/top",
+        "🌐 дашборд": "/dashboard",
+    }
+    cmd = button_aliases.get(text.lower(), text.split()[0].lower())
+    kb = _main_keyboard()
 
     if cmd in ("/start", "/help"):
         await send_telegram_message(
             chat_id,
             "<b>MonoTrack Bot</b> 🐾\n\n"
-            "Команди:\n"
+            "Користуйся кнопками внизу або командами:\n"
             "/balance — баланс карток і банок\n"
             "/today — витрати за сьогодні\n"
             "/week — витрати за 7 днів\n"
             "/month — витрати за 30 днів\n"
             "/top — топ категорій за місяць\n"
             "/id — показати твій Chat ID",
+            reply_markup=kb,
         )
         return
 
+    if cmd == "/dashboard":
+        dash_url = (
+            os.getenv("RENDER_EXTERNAL_URL", "").strip()
+            or os.getenv("PUBLIC_URL", "").strip()
+        )
+        if dash_url:
+            await send_telegram_message(
+                chat_id,
+                f"🌐 <b>Веб-дашборд MonoTrack:</b>\n{dash_url}",
+                reply_markup=kb,
+            )
+        else:
+            await send_telegram_message(
+                chat_id,
+                "🌐 Веб-дашборд доступний за URL твого сервісу на Render.",
+                reply_markup=kb,
+            )
+        return
+
     if cmd == "/id":
-        await send_telegram_message(chat_id, f"Твій Chat ID: <code>{chat_id}</code>")
+        await send_telegram_message(chat_id, f"Твій Chat ID: <code>{chat_id}</code>", reply_markup=kb)
         return
 
     try:
@@ -127,11 +172,11 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                 lines.append("\n🍯 <b>Банки:</b>")
                 for jar in jars[:5]:
                     lines.append(f"• {jar.get('title', 'Банка')}: <b>{fmt_uah(int(jar.get('balance', 0)))}</b>")
-            await send_telegram_message(chat_id, "\n".join(lines))
+            await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
             return
 
         if not primary:
-            await send_telegram_message(chat_id, "Не знайдено жодного рахунку Monobank.")
+            await send_telegram_message(chat_id, "Не знайдено жодного рахунку Monobank.", reply_markup=kb)
             return
 
         if cmd in ("/today", "/week", "/month", "/top"):
@@ -154,9 +199,9 @@ async def handle_telegram_update(update: dict[str, Any]) -> None:
                         f"{cat['emoji']} {cat['category']}: <b>{fmt_uah(cat['amount'])}</b> ({cat['percent']}%)"
                     )
 
-            await send_telegram_message(chat_id, "\n".join(lines))
+            await send_telegram_message(chat_id, "\n".join(lines), reply_markup=kb)
             return
 
-        await send_telegram_message(chat_id, "Невідома команда. Напиши /help")
+        await send_telegram_message(chat_id, "Невідома команда. Напиши /help або скористайся кнопками внизу.", reply_markup=kb)
     except Exception as exc:
-        await send_telegram_message(chat_id, f"⚠️ Помилка: <code>{exc}</code>")
+        await send_telegram_message(chat_id, f"⚠️ Помилка: <code>{exc}</code>", reply_markup=kb)
