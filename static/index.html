@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MonoTrack — Мої витрати Monobank</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div id="auth-modal" class="auth-modal hidden">
+    <div class="auth-card">
+      <div class="logo-badge">🐾 MonoTrack</div>
+      <h2>Вхід у дашборд</h2>
+      <p>Введи свій <code>DASHBOARD_KEY</code>, щоб переглянути витрати.</p>
+      <input id="key-input" type="password" placeholder="Секретний ключ..." />
+      <button id="auth-submit" class="btn btn-primary">Увійти</button>
+      <div id="auth-error" class="error-text"></div>
+    </div>
+  </div>
+
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">🐾 MonoTrack</div>
+      <span id="owner-name" class="owner-pill">Monobank</span>
+    </div>
+
+    <div class="header-actions">
+      <div class="period-tabs">
+        <button class="tab" data-days="0">Сьогодні</button>
+        <button class="tab" data-days="7">7 днів</button>
+        <button class="tab active" data-days="30">30 днів</button>
+      </div>
+      <button id="setup-webhooks-btn" class="btn btn-outline" title="Підключити Monobank та Telegram Webhooks">
+        ⚡ Webhooks
+      </button>
+      <button id="refresh-btn" class="btn btn-primary">Оновити</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="banner-msg" class="banner hidden"></div>
+
+    <section class="stats-grid">
+      <div class="card stat-card accent-card">
+        <span class="card-label">Баланс основної картки</span>
+        <div id="balance-val" class="card-value">— ₴</div>
+        <span id="own-funds-val" class="card-sub">Власні кошти: —</span>
+      </div>
+
+      <div class="card stat-card">
+        <span class="card-label">Витрачено за період</span>
+        <div id="spent-val" class="card-value spent">— ₴</div>
+        <span id="tx-count-val" class="card-sub">Операцій: —</span>
+      </div>
+
+      <div class="card stat-card">
+        <span class="card-label">Надходження</span>
+        <div id="income-val" class="card-value income">— ₴</div>
+        <span id="avg-val" class="card-sub">У середньому/день: —</span>
+      </div>
+    </section>
+
+    <section id="jars-section" class="card hidden">
+      <div class="card-header">
+        <h3>🍯 Мої банки</h3>
+      </div>
+      <div id="jars-list" class="jars-grid"></div>
+    </section>
+
+    <div class="content-grid">
+      <section class="card">
+        <div class="card-header">
+          <h3>📊 Категорії витрат</h3>
+        </div>
+        <div id="categories-list" class="categories-list">
+          <div class="empty-state">Завантаження...</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-header">
+          <h3>🧾 Останні операції</h3>
+          <input id="search-input" class="search-input" type="text" placeholder="Пошук..." />
+        </div>
+        <div id="tx-list" class="tx-list">
+          <div class="empty-state">Завантаження...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
